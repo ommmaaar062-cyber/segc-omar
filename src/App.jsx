@@ -13,6 +13,7 @@ import { LANGS, t } from './i18n.js';
 import * as AI from './ai.js';
 import { Icon, IconTile } from './icons.jsx';
 import { useStudyReminder } from './reminder.js';
+import { SummariesPage, DhikrPage, loadSummaries } from './features.jsx';
 
 const CATALOG = buildCatalog();
 const deptName = (id) => DEPARTMENTS.find((d) => d.id === id)?.name || id;
@@ -105,6 +106,7 @@ export default function App() {
   const nav = [
     ['home', 'home', 'blue'], ['departments', 'graduation-cap', 'violet'], ['modules', 'books', 'sky'],
     ['lectures', 'mic', 'rose'], ['tests', 'clipboard-check', 'green'], ['library', 'landmark', 'gold'],
+    ['summaries', 'notebook', 'violet'], ['dhikr', 'tasbih', 'teal'],
     ['ai', 'sparkles', 'violet'], ['community', 'users', 'teal'], ['myLibrary', 'bookmark', 'gold'],
     ['account', 'user', 'sky'], ['admin', 'settings', 'navy'],
   ];
@@ -206,6 +208,8 @@ export default function App() {
         )}
         {page === 'library' && <Library db={db} update={update} student={student} setNotice={setNotice} />}
         {page === 'myLibrary' && <MyLibrary db={db} update={update} student={student} go={go} />}
+        {page === 'summaries' && <SummariesPage modules={modules} student={student} setNotice={setNotice} />}
+        {page === 'dhikr' && <DhikrPage setNotice={setNotice} />}
         {page === 'ai' && <AiAssistant db={db} update={update} modules={modules} setNotice={setNotice} />}
         {page === 'community' && (
           <Community db={db} update={update} student={student} modules={modules}
@@ -222,7 +226,7 @@ export default function App() {
       </main>
 
       <nav className="bottomnav">
-        {nav.map(([id, ico, tone]) => (
+        {nav.filter(([id]) => id !== 'summaries' && id !== 'dhikr').map(([id, ico, tone]) => (
           <button key={id} className={navActive(id) ? 'active' : ''} onClick={() => { if (id === 'modules') setModulesPreset(null); go(id); }}>
             <IconTile name={ico} tone={tone} size={34} />{t(lang, id)}
           </button>
@@ -267,6 +271,18 @@ function Home({ lang, db, student, modules, go, openModule, openDept, specialtie
       </div>
       <DeptRow modules={modules} specialtiesOf={specialtiesOf} openDept={openDept} />
       <StudyReminderCard reminder={reminder} startQuickTest={startQuickTest} />
+      <div className="grid" style={{ marginBottom: 16 }}>
+        <button type="button" className="card feature-tile" onClick={() => go('summaries')}>
+          <IconTile name="notebook" tone="violet" size={56} />
+          <span><b>تنظيم الملخصات</b><small>ملخصاتك وملاحظاتك في مجلدات مرتّبة، ولخّص أي نص محاضرة واحفظه</small></span>
+          <Icon name="chevron-left" size={22} />
+        </button>
+        <button type="button" className="card feature-tile" onClick={() => go('dhikr')}>
+          <IconTile name="tasbih" tone="teal" size={56} />
+          <span><b>التسبيح والاستغفار والحوقلة</b><small>عدّاد هادئ للتسبيح والاستغفار والحوقلة بهدف وإحصائيات يومية</small></span>
+          <Icon name="chevron-left" size={22} />
+        </button>
+      </div>
       <div className="grid" style={{ marginBottom: 16 }}>
         <div className="card stat"><IconTile name="books" tone="blue" size={44} /><b>{modules.length}</b>مقياساً</div>
         <div className="card stat"><IconTile name="clipboard-check" tone="green" size={44} /><b>{modules.length * 50}+</b>سؤال QCM</div>
@@ -1088,6 +1104,7 @@ function MyLibrary({ db, update, student, go }) {
   const attempts = db.attempts.filter((a) => a.studentId === sid);
   const avg = attempts.length ? (attempts.reduce((a, x) => a + x.score20, 0) / attempts.length).toFixed(2) : '—';
   const best = attempts.length ? Math.max(...attempts.map((a) => a.score20)) : '—';
+  const mySummaries = loadSummaries();
   return (
     <>
       <h1>مكتبتي ولوحة تحكمي</h1>
@@ -1109,6 +1126,18 @@ function MyLibrary({ db, update, student, go }) {
         ))}
       </div>
       {!saves.length && <p className="muted">لا محفوظات بعد. احفظ كتباً من المكتبة الجامعية وملفات من المقاييس.</p>}
+      <h2>ملخصاتي ({mySummaries.length})</h2>
+      <div className="grid">
+        {mySummaries.slice(0, 6).map((s) => (
+          <div className="card" key={s.id}>
+            <span className="chip">{s.folder}</span>{s.pinned && <span className="chip green">مثبّت</span>}
+            <h3>{s.title}</h3>
+            {s.moduleName && <p className="muted">{s.moduleName}</p>}
+          </div>
+        ))}
+      </div>
+      {!mySummaries.length && <p className="muted">لا ملخصات بعد. أنشئ أول ملخص من قسم تنظيم الملخصات.</p>}
+      <p><button className="btn small" onClick={() => go('summaries')}>فتح تنظيم الملخصات</button></p>
       <h2>ملفاتي المنشورة ({myFiles.length})</h2>
       <FileList files={myFiles} db={db} update={update} student={student} />
       <h2>منشوراتي ({myPosts.length})</h2>

@@ -272,3 +272,58 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--sky); outline-o
 @media (max-width: 560px) {
   .reminder-actions .btn, .reminder-actions .switch { flex: 1 1 100%; justify-content: center; }
 }
+
+/* Summaries organizer + dhikr counter */
+.feature-head { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 16px; }
+.feature-head .icon-tile { flex: none; }
+.feature-head h1 { margin: 2px 0 6px; font-size: 26px; }
+.feature-head p { margin: 0; }
+.feature-tile {
+  display: flex; align-items: center; gap: 14px; text-align: start; width: 100%;
+  color: var(--text); font: inherit; min-height: 96px;
+}
+.feature-tile .icon-tile { flex: none; }
+.feature-tile span { flex: 1; min-width: 0; }
+.feature-tile b { display: block; font-size: 18px; margin-bottom: 4px; }
+.feature-tile small { color: var(--muted); line-height: 1.7; font-size: 13.5px; }
+.summary-card { display: flex; flex-direction: column; }
+.summary-preview { color: var(--muted); font-size: 14px; flex: 1; }
+.summary-actions .btn.small { min-height: 44px; }
+.ai-out { background: var(--blue-soft); border-radius: 12px; padding: 14px; margin-top: 12px; }
+.empty-state { text-align: center; padding: 36px 20px; margin-bottom: 16px; }
+.empty-state .icon-tile { margin: 0 auto 10px; }
+.tab .chip { margin: 0; }
+.dhikr-card {
+  text-align: center;
+  background:
+    radial-gradient(420px 220px at 85% -10%, rgba(217, 154, 22, .18), transparent 60%),
+    radial-gradient(520px 300px at 10% 110%, rgba(20, 145, 155, .20), transparent 60%),
+    var(--card);
+}
+.dhikr-counter {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 6px; width: min(320px, 86vw); aspect-ratio: 1; margin: 18px auto 8px;
+  border-radius: 50%; border: 0; color: var(--text); font: inherit;
+  background: radial-gradient(circle at 50% 32%, var(--blue-soft), var(--card) 72%);
+  box-shadow: 0 18px 44px rgba(12, 107, 115, .22), inset 0 0 0 1px var(--border);
+  transition: transform .1s ease;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation; user-select: none;
+}
+.dhikr-counter:active { transform: scale(.97); }
+.dhikr-ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring-track { fill: none; stroke: var(--border); stroke-width: 9; }
+.ring-progress {
+  fill: none; stroke: #14919b; stroke-width: 9; stroke-linecap: round;
+  transition: stroke-dashoffset .25s ease;
+}
+[data-theme="dark"] .ring-progress { stroke: #3ec6c6; }
+.dhikr-text { font-size: clamp(24px, 6.4vw, 34px); font-weight: 800; line-height: 1.6; color: #0c6b73; padding: 0 34px; }
+[data-theme="dark"] .dhikr-text { color: #7fe0dd; }
+.dhikr-count { font-size: 54px; font-weight: 800; line-height: 1; color: var(--blue); font-variant-numeric: tabular-nums; }
+[data-theme="dark"] .dhikr-count { color: #9ec7ff; }
+.dhikr-hint { color: var(--muted); font-size: 13.5px; font-weight: 600; }
+.dhikr-card .tab, .dhikr-card .btn, .dhikr-card .switch { min-height: 48px; }
+@media (max-width: 640px) {
+  .feature-head h1 { font-size: 22px; }
+  .dhikr-count { font-size: 46px; }
+}

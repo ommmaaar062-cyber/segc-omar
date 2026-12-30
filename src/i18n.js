@@ -18,6 +18,8 @@ const dict = {
   community: { ar: 'المجتمع الطلابي', fr: 'Communauté', en: 'Community' },
   account: { ar: 'حسابي', fr: 'Mon compte', en: 'My account' },
   myLibrary: { ar: 'مكتبتي', fr: 'Ma bibliothèque', en: 'My library' },
+  summaries: { ar: 'تنظيم الملخصات', fr: 'Mes résumés', en: 'Summaries' },
+  dhikr: { ar: 'التسبيح والاستغفار', fr: 'Tasbih et istighfar', en: 'Tasbih & istighfar' },
   admin: { ar: 'الإدارة', fr: 'Administration', en: 'Admin' },
   login: { ar: 'تسجيل الدخول', fr: 'Se connecter', en: 'Log in' },
   register: { ar: 'إنشاء حساب', fr: "S'inscrire", en: 'Register' },

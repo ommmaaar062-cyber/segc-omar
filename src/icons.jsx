@@ -49,6 +49,26 @@ const PATHS = {
   'bell-ring': <><path d="M6 9.5a6 6 0 0 1 12 0c0 4 1.5 5.5 1.5 5.5h-15S6 13.5 6 9.5Z" /><path d="M10 19a2.2 2.2 0 0 0 4 0" /><path d="M4 4.5C3 6 2.5 7.8 2.5 9.5M20 4.5c1 1.5 1.5 3.3 1.5 5" /></>,
   'alarm-clock': <><circle cx="12" cy="13.5" r="7" /><path d="M12 10v3.5l2.5 1.5" /><path d="m5.5 3.5-2 2.5M18.5 3.5l2 2.5" /><path d="m7 20-1.5 2M17 20l1.5 2" /></>,
   target: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5.5" /><circle cx="12" cy="12" r="2" /></>,
+  notebook: <><path d="M6 3.5h13v17H6z" /><path d="M6 3.5v17" /><path d="M3.5 7h5M3.5 12h5M3.5 17h5" /><path d="M11 8.5h5M11 12.5h5" /></>,
+  folder: <path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />,
+  pin: <><path d="M9 3.5h6l-.8 6 3.3 3.5H6.5L9.8 9.5 9 3.5Z" /><path d="M12 13v7.5" /></>,
+  printer: <><path d="M7 8V3.5h10V8" /><rect x="4" y="8" width="16" height="8" rx="2" /><path d="M7 13.5h10v7H7z" /><circle cx="17.2" cy="11" r=".9" fill="currentColor" stroke="none" /></>,
+  copy: <><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></>,
+  'rotate-ccw': <><path d="M3.5 8.5A9 9 0 1 1 3 13.5" /><path d="M3 3.5v5h5" /></>,
+  tasbih: (
+    <>
+      <g fill="currentColor" stroke="none">
+        <circle cx="12" cy="3.6" r="1.45" /><circle cx="15.5" cy="4.5" r="1.45" />
+        <circle cx="18" cy="7" r="1.45" /><circle cx="18.9" cy="10.5" r="1.45" />
+        <circle cx="18" cy="14" r="1.45" /><circle cx="15.5" cy="16.5" r="1.45" />
+        <circle cx="12" cy="17.4" r="1.6" /><circle cx="8.5" cy="16.5" r="1.45" />
+        <circle cx="6" cy="14" r="1.45" /><circle cx="5.1" cy="10.5" r="1.45" />
+        <circle cx="6" cy="7" r="1.45" /><circle cx="8.5" cy="4.5" r="1.45" />
+      </g>
+      <path d="M12 19v1.6" />
+      <path d="M9.8 22.2 12 20.6l2.2 1.6" />
+    </>
+  ),
 };
 
 export function Icon({ name, size = 20, className = '', strokeWidth = 1.9, variant = 'line' }) {

@@ -697,7 +697,7 @@ export function SharedPage({ db, update, student, modules, specialtiesOf, setNot
         </div>
       )}
       <p className="muted">
-        تريد نقاشاً أو سؤالاً؟ <button className="btn ghost small" onClick={() => go('community')}>المجتمع الطلابي</button>
+        تريد نقاشاً أو سؤالاً؟ <button className="btn ghost small" onClick={() => go('community')}>منشورات الطلبة</button>
       </p>
     </>
   );

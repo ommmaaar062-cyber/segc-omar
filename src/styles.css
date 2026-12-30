@@ -625,3 +625,16 @@ input:focus, select:focus, textarea:focus {
 .gallery-more { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(10, 18, 40, .55); color: #fff; font-size: 1.6rem; font-weight: 800; }
 .gallery-viewer { position: fixed; inset: 0; z-index: 90; background: rgba(7, 12, 28, .96); color: #fff; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px; overflow: auto; }
 .gallery-viewer img { max-width: 100%; max-height: 72vh; object-fit: contain; border-radius: 12px; }
+
+/* Student posts */
+.post-composer label { display: block; margin-top: 10px; }
+.chip-btn { border: 1px solid var(--border, #dbe2ef); background: var(--card, #fff); color: inherit;
+  border-radius: 999px; padding: 6px 14px; font-weight: 700; cursor: pointer; }
+.chip-btn.active { background: linear-gradient(135deg, var(--blue), var(--sky, #38bdf8)); color: #fff; border-color: transparent; }
+.post-card { margin-bottom: 14px; }
+.post-body { line-height: 1.9; white-space: pre-wrap; word-break: break-word; }
+.comments-box { margin-top: 12px; border-top: 1px solid var(--border, #e5eaf5); padding-top: 10px; }
+.comment-row { display: flex; gap: 10px; margin-bottom: 10px; }
+.avatar.small { width: 34px; height: 34px; font-size: 15px; }
+.danger-text { color: #dc2626; }
+.row.wrap { flex-wrap: wrap; }

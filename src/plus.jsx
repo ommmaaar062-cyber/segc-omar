@@ -38,10 +38,10 @@ function PageHead({ icon, tone, title, desc }) {
 }
 
 /* ================= الإشعارات ================= */
-export function NotificationsPage({ shared, student, notifState, setNotifState, go, setNotice }) {
+export function NotificationsPage({ shared, postsData, student, notifState, setNotifState, go, setNotice }) {
   const { list, unread, likeCounts } = useMemo(
-    () => buildNotifications(shared, student, notifState),
-    [shared, student, notifState],
+    () => buildNotifications(shared, student, notifState, postsData),
+    [shared, postsData, student, notifState],
   );
   const permission = typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported';
 
@@ -59,7 +59,7 @@ export function NotificationsPage({ shared, student, notifState, setNotifState, 
       ...notifState,
       readIds: [...new Set([...(notifState.readIds || []), n.id])].slice(-300),
     });
-    go('shared');
+    go(n.target || 'shared');
   };
   const enableBrowser = async () => {
     if (permission === 'unsupported') { setNotice('إشعارات المتصفح غير مدعومة هنا. الإشعارات داخل التطبيق تبقى تعمل.'); return; }
@@ -298,10 +298,10 @@ export function PlannerPage({ modules, student, setNotice, go, openModule }) {
 }
 
 /* ================= النقاط وترتيب الطلبة ================= */
-export function LeaderboardPage({ db, student, shared, summariesCount, go }) {
+export function LeaderboardPage({ db, student, shared, postsData, summariesCount, go }) {
   const mine = useMemo(
-    () => computeMyPoints(db, student, shared, summariesCount),
-    [db, student, shared, summariesCount],
+    () => computeMyPoints(db, student, shared, summariesCount, postsData),
+    [db, student, shared, postsData, summariesCount],
   );
   const rows = useMemo(() => buildLeaderboard(shared, student), [shared, student]);
   const myRow = rows.find((r) => r.isMe);
@@ -330,7 +330,7 @@ export function LeaderboardPage({ db, student, shared, summariesCount, go }) {
             </tbody>
           </table>
           <p className="muted">
-            كل مشاركة {POINT_RULES.share} نقطة، تعليق {POINT_RULES.commentMade}، إعجاب على مشاركتك {POINT_RULES.likeReceived}،
+            كل مشاركة {POINT_RULES.share} نقطة، منشور {POINT_RULES.post} نقاط، تعليق {POINT_RULES.commentMade}، إعجاب على مشاركتك {POINT_RULES.likeReceived}،
             اختبار {POINT_RULES.test}، واختبار ممتاز (16/20 فأكثر) +{POINT_RULES.testExcellent} إضافية.
           </p>
           <div className="row">

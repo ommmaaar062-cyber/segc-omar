@@ -27,7 +27,7 @@ export function validateImages(files, existingCount = 0) {
 export function encodeGalleryBody(body, images) {
   const clean = String(body || '').split(MARKER)[0].trimEnd();
   if (!images?.length) return clean;
-  const payload = images.slice(0, MAX_IMAGES).map((im) => ({
+  const payload = images.slice(0, MAX_IMAGES + 1).map((im) => ({
     url: im.url || '', path: im.path || '', localKey: im.localKey || '',
     name: im.name || '', size: im.size || 0, mime: im.mime || 'image/jpeg',
   }));
@@ -42,7 +42,7 @@ export function decodeGalleryBody(body) {
   try {
     const parsed = JSON.parse(text.slice(idx + MARKER.length));
     if (Array.isArray(parsed)) {
-      images = parsed.filter((im) => im && (im.url || im.localKey)).slice(0, MAX_IMAGES);
+      images = parsed.filter((im) => im && (im.url || im.localKey)).slice(0, MAX_IMAGES + 1);
     }
   } catch { images = []; }
   return { body: text.slice(0, idx).trimEnd(), images };

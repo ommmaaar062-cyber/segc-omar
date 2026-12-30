@@ -52,7 +52,7 @@ export function saveNotifState(state) { writeJson(NOTIF_KEY, state); }
 // - Comments by others on my shares (created_at available).
 // - New likes on my shares: shared_likes has no created_at, so we diff the
 //   per-item like count against the snapshot stored at last visit.
-export function buildNotifications(shared, student, state) {
+export function buildNotifications(shared, student, state, postsData = null) {
   if (!student || !shared) return { list: [], unread: 0, likeCounts: {} };
   const read = new Set(state.readIds || []);
   const list = [];
@@ -96,6 +96,29 @@ export function buildNotifications(shared, student, state) {
         title: `إعجابات جديدة على «${item.title}»`,
         body: `حصلت مشاركتك على ${count - before} إعجاب جديد (المجموع ${count})`,
         createdAt: item.createdAt, itemId,
+      });
+    }
+  }
+  // Student posts: new posts by others + comments on my posts.
+  const myPosts = new Map((postsData?.posts || []).filter((p) => p.authorId === student.id).map((p) => [p.id, p]));
+  for (const p of postsData?.posts || []) {
+    if (p.authorId && p.authorId !== student.id && itemTime(p) > (state.lastSeen || 0)) {
+      list.push({
+        id: `post-${p.id}`, type: 'post', icon: 'users', tone: 'teal',
+        title: `منشور جديد: ${p.title}`,
+        body: `${p.author || p.authorUsername || 'طالب'} نشر ${p.kind || 'منشوراً'} في منشورات الطلبة`,
+        createdAt: p.createdAt, itemId: p.id, target: 'community',
+      });
+    }
+  }
+  for (const c of postsData?.comments || []) {
+    const post = myPosts.get(c.postId);
+    if (post && c.authorId !== student.id) {
+      list.push({
+        id: `post-comment-${c.id}`, type: 'post-comment', icon: 'message-circle', tone: 'violet',
+        title: `تعليق جديد على منشورك «${post.title}»`,
+        body: `${c.author || c.authorUsername || 'طالب'}: ${String(c.body || '').slice(0, 90)}`,
+        createdAt: c.createdAt, itemId: post.id, target: 'community',
       });
     }
   }
@@ -190,7 +213,7 @@ export function mergePlanTasks(existing, generated) {
 
 /* ================= Points, badges, leaderboard ================= */
 export const POINT_RULES = {
-  share: 20, commentMade: 5, likeReceived: 2, commentReceived: 3,
+  share: 20, commentMade: 5, likeReceived: 2, commentReceived: 3, post: 10,
   test: 10, testExcellent: 10, summary: 5,
 };
 
@@ -210,8 +233,11 @@ export const sharingPoints = (s) =>
   s.shares * POINT_RULES.share + s.commentsMade * POINT_RULES.commentMade +
   s.likesReceived * POINT_RULES.likeReceived + s.commentsReceived * POINT_RULES.commentReceived;
 
-export function computeMyPoints(db, student, shared, summariesCount = 0) {
+export function computeMyPoints(db, student, shared, summariesCount = 0, postsData = null) {
   const s = sharingStats(shared, student?.id);
+  const myPostIds = new Set((postsData?.posts || []).filter((p) => p.authorId === student?.id).map((p) => p.id));
+  const postCount = myPostIds.size;
+  const postCommentsMade = (postsData?.comments || []).filter((c) => c.authorId === student?.id).length;
   const attempts = (db.attempts || []).filter((a) => a.studentId === student?.id);
   const excellent = attempts.filter((a) => a.score20 >= 16).length;
   const breakdown = [
@@ -221,10 +247,12 @@ export function computeMyPoints(db, student, shared, summariesCount = 0) {
     { key: 'commentsReceived', label: `تعليقات على مشاركاتك (${s.commentsReceived})`, points: s.commentsReceived * POINT_RULES.commentReceived },
     { key: 'tests', label: `اختبارات منجزة (${attempts.length})`, points: attempts.length * POINT_RULES.test },
     { key: 'excellent', label: `اختبارات ممتازة 16/20 فأكثر (${excellent})`, points: excellent * POINT_RULES.testExcellent },
+    { key: 'posts', label: `منشورات الطلبة (${postCount})`, points: postCount * POINT_RULES.post },
+    { key: 'postComments', label: `تعليقات على منشورات الزملاء (${postCommentsMade})`, points: postCommentsMade * POINT_RULES.commentMade },
     { key: 'summaries', label: `ملخصات منظمة (${summariesCount})`, points: summariesCount * POINT_RULES.summary },
   ];
   const total = breakdown.reduce((a, b) => a + b.points, 0);
-  const stats = { ...s, tests: attempts.length, excellent, summaries: summariesCount, total };
+  const stats = { ...s, posts: postCount, postCommentsMade, tests: attempts.length, excellent, summaries: summariesCount, total };
   return { total, breakdown, stats, badges: badgesFor(stats) };
 }
 

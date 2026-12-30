@@ -7,7 +7,7 @@ import {
 import {
   loadDb, saveDb, uid, supabaseMode, supabase, localChangePassword,
   storeFileBlob, getFileBlob, supabaseProfile, profileToStudent, supabaseUploadFile,
-  supabaseFetchShared,
+  supabaseFetchShared, supabaseFetchPosts,
 } from './store.js';
 import {
   localShared, buildNotifications, loadNotifState, saveNotifState,
@@ -25,6 +25,7 @@ const LeaderboardPage = lazy(() => import('./plus.jsx').then((m) => ({ default: 
 const SearchPage = lazy(() => import('./plus.jsx').then((m) => ({ default: m.SearchPage })));
 const FavoritesPage = lazy(() => import('./elegance.jsx').then((m) => ({ default: m.FavoritesPage })));
 const DailyChallengePage = lazy(() => import('./elegance.jsx').then((m) => ({ default: m.DailyChallengePage })));
+const PostsPage = lazy(() => import('./posts.jsx').then((m) => ({ default: m.PostsPage })));
 import { LANGS, t } from './i18n.js';
 import * as AI from './ai.js';
 import { Icon, IconTile } from './icons.jsx';
@@ -65,6 +66,7 @@ export default function App() {
   const [a11y, setA11y] = useState(loadA11y);
   const [authReady, setAuthReady] = useState(!supabaseMode);
   const [sharedData, setSharedData] = useState(null);
+  const [postsData, setPostsData] = useState(null);
   const [notifState, setNotifStateRaw] = useState(loadNotifState);
   const [searchQuery, setSearchQuery] = useState('');
   const reminder = useStudyReminder();
@@ -146,10 +148,12 @@ export default function App() {
 
   // Shared cloud data for notifications / points / leaderboard / search.
   const shared = supabaseMode ? (sharedData || { items: [], likes: [], comments: [] }) : localShared(db);
+  const posts = supabaseMode ? (postsData || { posts: [], comments: [], likes: [] })
+    : { posts: db.posts || [], comments: db.comments || [], likes: db.likes || [] };
   const notif = useMemo(
-    () => buildNotifications(shared, student, notifState),
+    () => buildNotifications(shared, student, notifState, posts),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sharedData, db.sharedItems, db.sharedLikes, db.sharedComments, student?.id, notifState],
+    [sharedData, postsData, db.posts, db.comments, db.sharedItems, db.sharedLikes, db.sharedComments, student?.id, notifState],
   );
   const summariesCount = loadSummaries().length;
   useEffect(() => {
@@ -157,6 +161,7 @@ export default function App() {
     let alive = true;
     const refresh = async () => {
       try { const data = await supabaseFetchShared(); if (alive) setSharedData(data); } catch { /* keep last */ }
+      try { const data = await supabaseFetchPosts(); if (alive) setPostsData(data); } catch { /* keep last */ }
     };
     refresh();
     const onFocus = () => refresh();
@@ -209,6 +214,10 @@ export default function App() {
     ['account', 'user', 'sky'], ['admin', 'settings', 'navy'],
   ];
   const go = (p) => { setPage(p); window.scrollTo(0, 0); };
+  const refreshPosts = async () => {
+    if (!supabaseMode) return;
+    try { setPostsData(await supabaseFetchPosts()); } catch { /* keep last */ }
+  };
   const openModule = (mod) => { setSelModule(mod); go('module'); };
   const openDept = (deptId) => { setSelDept(deptId); setSelSpec(null); go('department'); };
   const openSpecialty = (deptId, name, level) => { setSelDept(deptId); setSelSpec({ name, level }); go('specialty'); };
@@ -333,7 +342,7 @@ export default function App() {
           <Home lang={lang} db={db} student={student} modules={modules} go={go} openModule={openModule}
             openDept={openDept} specialtiesOf={specialtiesOf} installEvt={installEvt} setInstallEvt={setInstallEvt}
             reminder={reminder} startQuickTest={startQuickTest} notifUnread={notif.unread}
-            shared={shared} summariesCount={summariesCount} accent={accent} setAccent={setAccent}
+            shared={shared} summariesCount={summariesCount} postsData={posts} accent={accent} setAccent={setAccent}
             lang2={lang} setNotice={setNotice}
             onSearch={(q) => { setSearchQuery(q); go('search'); }} />
         )}
@@ -365,14 +374,14 @@ export default function App() {
         {page === 'myLibrary' && <MyLibrary db={db} update={update} student={student} go={go} />}
         <Suspense fallback={<div className="card"><p className="muted">جارٍ التحميل…</p></div>}>
           {page === 'notifications' && (
-            <NotificationsPage shared={shared} student={student} notifState={notifState}
+            <NotificationsPage shared={shared} postsData={posts} student={student} notifState={notifState}
               setNotifState={setNotifState} go={go} setNotice={setNotice} />
           )}
           {page === 'planner' && (
             <PlannerPage modules={modules} student={student} setNotice={setNotice} go={go} openModule={openModule} />
           )}
           {page === 'leaderboard' && (
-            <LeaderboardPage db={db} student={student} shared={shared} summariesCount={summariesCount} go={go} />
+            <LeaderboardPage db={db} student={student} shared={shared} postsData={posts} summariesCount={summariesCount} go={go} />
           )}
           {page === 'favorites' && (
             <FavoritesPage student={student} modules={modules} openModule={openModule} go={go} setNotice={setNotice} />
@@ -405,13 +414,15 @@ export default function App() {
             specialtiesOf={specialtiesOf} setNotice={setNotice} go={go} />
         )}
         {page === 'community' && (
-          <Community db={db} update={update} student={student} modules={modules}
-            universities={universities} specialtiesOf={specialtiesOf} go={go} setNotice={setNotice} />
+          <Suspense fallback={<div className="card">جارٍ تحميل منشورات الطلبة…</div>}>
+            <PostsPage db={db} update={update} student={student} modules={modules}
+              go={go} setNotice={setNotice} postsData={postsData} refreshPosts={refreshPosts} />
+          </Suspense>
         )}
         {page === 'account' && (
           <Account db={db} update={update} student={student} universities={universities}
             specialtiesOf={specialtiesOf} setNotice={setNotice} shared={shared}
-            summariesCount={summariesCount} go={go} accent={accent} setAccent={setAccent} lang={lang} />
+            summariesCount={summariesCount} postsData={posts} go={go} accent={accent} setAccent={setAccent} lang={lang} />
         )}
         {page === 'admin' && (
           <Admin db={db} update={update} student={student} modules={modules} universities={universities}
@@ -492,10 +503,10 @@ function RecentActivity({ db, student, shared, summaries, go, limit = 6 }) {
   );
 }
 
-function Home({ lang, db, student, modules, go, openModule, openDept, specialtiesOf, installEvt, setInstallEvt, reminder, startQuickTest, notifUnread, shared, summariesCount, onSearch, accent, setAccent, setNotice }) {
+function Home({ lang, db, student, modules, go, openModule, openDept, specialtiesOf, installEvt, setInstallEvt, reminder, startQuickTest, notifUnread, shared, summariesCount, postsData, onSearch, accent, setAccent, setNotice }) {
   const [homeQuery, setHomeQuery] = useState('');
   const nearest = nearestExam(loadPlanner().exams);
-  const myPoints = student ? computeMyPoints(db, student, shared, summariesCount) : null;
+  const myPoints = student ? computeMyPoints(db, student, shared, summariesCount, postsData) : null;
   const myAttempts = student ? db.attempts.filter((a) => a.studentId === student.id) : [];
   const avg = myAttempts.length ? (myAttempts.reduce((a, x) => a + x.score20, 0) / myAttempts.length).toFixed(2) : '—';
   const myModules = student
@@ -586,6 +597,11 @@ function Home({ lang, db, student, modules, go, openModule, openDept, specialtie
         <button type="button" className="card feature-tile" onClick={() => go('shared')}>
           <IconTile name="share" tone="teal" size={56} />
           <span><b>ملفات ودروس الطلبة</b><small>شارك محاضراتك وملخصاتك، وحمّل ما نشره زملاؤك في قسمك وتخصصك</small></span>
+          <Icon name="chevron-left" size={22} />
+        </button>
+        <button type="button" className="card feature-tile" onClick={() => go('community')}>
+          <IconTile name="users" tone="teal" size={56} />
+          <span><b>منشورات الطلبة</b><small>أنشئ منشوراً (سؤال، نقاش، إعلان) بصور أو PDF، وعلّق على منشورات زملائك واجمع النقاط</small></span>
           <Icon name="chevron-left" size={22} />
         </button>
         <button type="button" className="card feature-tile" onClick={() => go('summaries')}>
@@ -1653,117 +1669,8 @@ function AiAssistant({ db, update, modules, setNotice, embedded }) {
   );
 }
 
-function Community({ db, update, student, modules, universities, specialtiesOf, go, setNotice }) {
-  const [kind, setKind] = useState('نقاش');
-  const [title, setTitle] = useState('');
-  const [body, setBody] = useState('');
-  const [modId, setModId] = useState('');
-  const [commentText, setCommentText] = useState({});
-  const mod = modules.find((m) => m.id === modId);
-  const publish = () => {
-    if (!student) { alert('أنشئ حساب طالب أو سجّل الدخول للنشر في المجتمع.'); go('account'); return; }
-    if (!title.trim() || !body.trim()) { alert('أدخل عنوان المنشور ومحتواه.'); return; }
-    const post = {
-      id: uid(), kind, title, body, author: student.name, authorUsername: student.username, authorId: student.id,
-      university: student.university, deptId: mod?.deptId || student.deptId,
-      specialty: mod?.specialty || student.specialty, level: mod?.level || student.level,
-      semester: mod?.semester || '', moduleId: mod?.id || '', moduleName: mod?.name || '',
-      createdAt: new Date().toISOString(),
-    };
-    update((d) => { d.posts.unshift(post); });
-    if (supabaseMode) {
-      supabase.from('posts').insert({
-        author_id: student.id, kind, title, body, university: post.university,
-        dept_id: post.deptId, specialty: post.specialty, level: post.level,
-        semester: post.semester, module_id: post.moduleId, module_name: post.moduleName,
-      }).then(() => {});
-    }
-    setTitle(''); setBody('');
-    setNotice('نُشر منشورك مباشرة في المجتمع الطلابي.');
-  };
-  const toggleLike = (postId) => update((d) => {
-    const sid = student.id;
-    const i = d.likes.findIndex((l) => l.postId === postId && l.studentId === sid);
-    if (i >= 0) d.likes.splice(i, 1); else d.likes.push({ id: uid(), postId, studentId: sid });
-  });
-  return (
-    <>
-      <h1>المجتمع الطلابي</h1>
-      <div className="notice">تبحث عن ملفات ودروس زملائك؟ <button className="btn small" onClick={() => go('shared')}>ملفات ودروس الطلبة</button></div>
-      <div className="card">
-        <h3>انشر محتوى</h3>
-        <label>نوع المنشور</label>
-        <select value={kind} onChange={(e) => setKind(e.target.value)}>
-          {['محاضرة', 'ملخص', 'امتحان سابق', 'حل', 'تمرين', 'سؤال', 'نقاش', 'نصيحة دراسية'].map((k) => <option key={k}>{k}</option>)}
-        </select>
-        <label>المقياس المرتبط (اختياري)</label>
-        <select value={modId} onChange={(e) => setModId(e.target.value)}>
-          <option value="">دون مقياس محدد</option>
-          {modules.slice(0, 400).map((m) => <option key={m.id} value={m.id}>{m.name} ({m.level} {m.semester})</option>)}
-        </select>
-        <label>العنوان</label>
-        <input value={title} onChange={(e) => setTitle(e.target.value)} />
-        <label>المحتوى</label>
-        <textarea rows={4} value={body} onChange={(e) => setBody(e.target.value)} />
-        <button className="btn" onClick={publish}>نشر مباشرة</button>
-        <p className="muted">يُنشر المحتوى مباشرة دون موافقة مسبقة، مع نظام بلاغات وحذف للمحتوى المخالف من الإدارة.</p>
-      </div>
-      <div style={{ height: 14 }} />
-      {db.posts.map((p) => {
-        const likes = db.likes.filter((l) => l.postId === p.id).length;
-        const comments = db.comments.filter((c) => c.postId === p.id);
-        return (
-          <div className="card" key={p.id} style={{ marginBottom: 12 }}>
-            <div className="row">
-              <span className="avatar">{(p.author || '؟').slice(0, 1)}</span>
-              <div><b>{p.author}</b>{p.authorUsername && <span className="muted" dir="ltr"> @{p.authorUsername}</span>}<div className="muted">{p.university} • {deptName(p.deptId)} • {p.specialty} • {p.level} {p.semester}</div></div>
-              <span className="chip">{p.kind}</span>
-              {p.moduleName && <span className="chip amber">{p.moduleName}</span>}
-            </div>
-            <h3>{p.title}</h3>
-            <p style={{ lineHeight: 1.9 }}>{p.body}</p>
-            <p className="muted">{new Date(p.createdAt).toLocaleString('ar-DZ')}</p>
-            <div className="row">
-              <button className="btn secondary small" onClick={() => toggleLike(p.id)}><Icon name="heart" size={16} /> إعجاب ({likes})</button>
-              <button className="btn ghost small" onClick={() => update((d) => {
-                if (!d.saves.some((s) => s.studentId === student.id && s.itemId === p.id)) {
-                  d.saves.push({ id: uid(), studentId: student.id, itemType: 'post', itemId: p.id, title: p.title });
-                }
-              })}><Icon name="bookmark" size={16} /> حفظ</button>
-              <button className="btn ghost small" onClick={() => {
-                const url = window.location.href;
-                if (navigator.share) navigator.share({ title: p.title, text: p.body, url }).catch(() => {});
-                else { navigator.clipboard?.writeText(`${p.title}\n${p.body}\n${url}`); setNotice('نُسخ المنشور للمشاركة.'); }
-              }}><Icon name="share" size={16} /> مشاركة</button>
-              <button className="btn ghost small" onClick={() => {
-                update((d) => { d.reports.push({ id: uid(), postId: p.id, title: p.title, by: student.username, createdAt: new Date().toISOString(), status: 'جديد' }); });
-                setNotice('أُرسل البلاغ إلى الإدارة للمراجعة.');
-              }}><Icon name="flag" size={16} /> إبلاغ</button>
-            </div>
-            <div style={{ marginTop: 10 }}>
-              {comments.map((c) => <p key={c.id} className="muted"><b>{c.author}</b>{c.authorUsername && <span dir="ltr"> @{c.authorUsername}</span>}: {c.body}</p>)}
-              <div className="row">
-                <input style={{ flex: 1, margin: 0 }} placeholder="اكتب تعليقاً…"
-                  value={commentText[p.id] || ''} onChange={(e) => setCommentText({ ...commentText, [p.id]: e.target.value })} />
-                <button className="btn small" onClick={() => {
-                  if (!commentText[p.id]?.trim()) return;
-                  update((d) => {
-                    d.comments.push({ id: uid(), postId: p.id, author: student.name, authorUsername: student.username, authorId: student.id, body: commentText[p.id], createdAt: new Date().toISOString() });
-                  });
-                  setCommentText({ ...commentText, [p.id]: '' });
-                }}>تعليق</button>
-              </div>
-            </div>
-          </div>
-        );
-      })}
-      {!db.posts.length && <div className="notice">لا منشورات بعد. كن أول من يشارك ملخصاً أو سؤالاً أو نصيحة دراسية.</div>}
-    </>
-  );
-}
-
-function Account({ db, update, student, universities, specialtiesOf, setNotice, shared, summariesCount, go, accent, setAccent, lang }) {
-  const myPoints = computeMyPoints(db, student, shared, summariesCount || 0);
+function Account({ db, update, student, universities, specialtiesOf, setNotice, shared, summariesCount, postsData, go, accent, setAccent, lang }) {
+  const myPoints = computeMyPoints(db, student, shared, summariesCount || 0, postsData);
   const [form, setForm] = useState({
     name: student.name || '', university: student.university || universities[0],
     level: student.level || '1L', deptId: student.deptId || 'econ',

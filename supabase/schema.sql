@@ -381,3 +381,16 @@ select u.id,
 from auth.users u
 where not exists (select 1 from public.profiles p where p.id = u.id)
 on conflict (id) do nothing;
+
+-- ============ Student posts v1.4.0 (additive; run once in SQL Editor) ============
+-- Owner edit of own post (admins any):
+drop policy if exists "posts update own or admin" on public.posts;
+create policy "posts update own or admin" on public.posts for update
+  using (auth.uid() = author_id or public.is_admin())
+  with check (auth.uid() = author_id or public.is_admin());
+-- Comment delete: comment author, post owner, or admin:
+drop policy if exists "comments delete own or admin" on public.comments;
+create policy "comments delete own or admin" on public.comments for delete
+  using (auth.uid() = author_id or public.is_admin()
+    or exists (select 1 from public.posts p where p.id = post_id and p.author_id = auth.uid()));
+grant select, insert, update, delete on public.posts, public.comments, public.likes, public.reports to authenticated;

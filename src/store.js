@@ -7,6 +7,7 @@
 //     Clearly labeled in the UI; data does not sync between devices/students.
 import { createClient } from '@supabase/supabase-js';
 import { decodeGalleryBody, encodeGalleryBody } from './gallery-core.js';
+import { decodePostBody, encodePostBody } from './posts-core.js';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 const SUPABASE_ANON = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -260,4 +261,80 @@ export async function supabaseInsertShared(item) {
   }).select().single();
   if (error) throw error;
   return sharedRowToItem(data);
+}
+
+// ---- Student posts & comments (cloud, existing posts/comments/likes tables) ----
+export const postRowToPost = (r, people = {}) => {
+  const { body, images, pdf } = decodePostBody(r.body || '');
+  const person = people[r.author_id] || {};
+  return {
+    id: r.id, kind: r.kind || 'نقاش', title: r.title, body, images, pdf,
+    author: person.name || person.username || 'طالب', authorUsername: person.username || '',
+    authorId: r.author_id, university: r.university || '', deptId: r.dept_id || '',
+    specialty: r.specialty || '', level: r.level || '', semester: r.semester || '',
+    moduleId: r.module_id || '', moduleName: r.module_name || '',
+    createdAt: r.created_at, cloud: true,
+  };
+};
+export async function supabaseFetchPosts() {
+  const [posts, comments, likes, profiles] = await Promise.all([
+    supabase.from('posts').select('*').order('created_at', { ascending: false }).limit(300),
+    supabase.from('comments').select('*').order('created_at', { ascending: true }).limit(1000),
+    supabase.from('likes').select('*'),
+    supabase.from('profiles').select('id,name,username'),
+  ]);
+  if (posts.error) throw posts.error;
+  const people = {};
+  (profiles.data || []).forEach((p) => { people[p.id] = p; });
+  return {
+    posts: (posts.data || []).map((r) => postRowToPost(r, people)),
+    comments: (comments.data || []).map((c) => ({
+      id: c.id, postId: c.post_id, authorId: c.author_id, body: c.body, createdAt: c.created_at,
+      author: people[c.author_id]?.name || people[c.author_id]?.username || 'طالب',
+      authorUsername: people[c.author_id]?.username || '',
+    })),
+    likes: (likes.data || []).map((l) => ({ id: l.id, postId: l.post_id, studentId: l.student_id })),
+  };
+}
+const postPayload = (p) => ({
+  author_id: p.authorId, kind: p.kind, title: p.title,
+  body: encodePostBody(p.body, p.images || [], p.pdf || null),
+  university: p.university || '', dept_id: p.deptId || '', specialty: p.specialty || '',
+  level: p.level || '', semester: p.semester || '',
+  module_id: p.moduleId || '', module_name: p.moduleName || '',
+});
+export async function supabaseInsertPost(post) {
+  const { data, error } = await supabase.from('posts').insert(postPayload(post)).select().single();
+  if (error) throw error;
+  return data;
+}
+export async function supabaseUpdatePost(post) {
+  const { error } = await supabase.from('posts').update(postPayload(post)).eq('id', post.id);
+  if (error) throw error;
+}
+export async function supabaseDeletePost(id) {
+  const { error } = await supabase.from('posts').delete().eq('id', id);
+  if (error) throw error;
+}
+export async function supabaseInsertComment(postId, authorId, body) {
+  const { data, error } = await supabase.from('comments')
+    .insert({ post_id: postId, author_id: authorId, body }).select().single();
+  if (error) throw error;
+  return data;
+}
+export async function supabaseDeleteComment(id) {
+  const { error } = await supabase.from('comments').delete().eq('id', id);
+  if (error) throw error;
+}
+export async function supabaseTogglePostLike(postId, studentId, liked) {
+  const q = liked
+    ? supabase.from('likes').delete().eq('post_id', postId).eq('student_id', studentId)
+    : supabase.from('likes').insert({ post_id: postId, student_id: studentId });
+  const { error } = await q;
+  if (error) throw error;
+}
+export async function supabaseReportPost(postId, title, reportedBy) {
+  const { error } = await supabase.from('reports')
+    .insert({ post_id: postId, title, reported_by: reportedBy, status: 'جديد' });
+  if (error) throw error;
 }

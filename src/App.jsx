@@ -14,6 +14,10 @@ import * as AI from './ai.js';
 import { Icon, IconTile } from './icons.jsx';
 import { useStudyReminder } from './reminder.js';
 import { SummariesPage, DhikrPage, loadSummaries } from './features.jsx';
+import {
+  CalculatorPage, ProgressPage, FocusPage, ThesisPage, ScanPage,
+  AccessibilityPage, loadA11y, applyA11y, speakText, ReadButton,
+} from './tools.jsx';
 
 const CATALOG = buildCatalog();
 const deptName = (id) => DEPARTMENTS.find((d) => d.id === id)?.name || id;
@@ -39,7 +43,11 @@ export default function App() {
   const [installEvt, setInstallEvt] = useState(null);
   const [notice, setNotice] = useState('');
   const [quickTestKey, setQuickTestKey] = useState(0);
+  const [redo, setRedo] = useState(null);
+  const [a11y, setA11y] = useState(loadA11y);
   const reminder = useStudyReminder();
+
+  useEffect(() => { applyA11y(a11y); }, [a11y]);
 
   const update = (mutate) => {
     const next = { ...db };
@@ -107,6 +115,9 @@ export default function App() {
     ['home', 'home', 'blue'], ['departments', 'graduation-cap', 'violet'], ['modules', 'books', 'sky'],
     ['lectures', 'mic', 'rose'], ['tests', 'clipboard-check', 'green'], ['library', 'landmark', 'gold'],
     ['summaries', 'notebook', 'violet'], ['dhikr', 'tasbih', 'teal'],
+    ['calculator', 'calculator', 'blue'], ['progress', 'chart', 'green'],
+    ['focus', 'pomodoro', 'rose'], ['thesis', 'thesis', 'violet'],
+    ['scan', 'scan', 'sky'], ['accessibility', 'accessibility', 'teal'],
     ['ai', 'sparkles', 'violet'], ['community', 'users', 'teal'], ['myLibrary', 'bookmark', 'gold'],
     ['account', 'user', 'sky'], ['admin', 'settings', 'navy'],
   ];
@@ -117,6 +128,10 @@ export default function App() {
   const openModulesPreset = (preset) => { setModulesPreset({ ...preset, key: Date.now() }); go('modules'); };
   const navActive = (id) => page === id || (id === 'departments' && (page === 'department' || page === 'specialty'));
   const startQuickTest = () => { setTestModule(null); setQuickTestKey(Date.now()); go('tests'); };
+  const startRedo = (questions) => {
+    setRedo({ questions, key: Date.now() });
+    go('tests');
+  };
 
   // Notification click opens the app with ?quicktest=1 (or #quicktest):
   // clean the URL and start «اختبر نفسك» automatically.
@@ -164,8 +179,24 @@ export default function App() {
             <select value={lang} onChange={(e) => setLang(e.target.value)} aria-label="Language">
               {LANGS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
             </select>
-            <button className="btn ghost small" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>
+            <button className="btn ghost small" aria-label={theme === 'light' ? 'الوضع الليلي' : 'الوضع النهاري'}
+              onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>
               <Icon name={theme === 'light' ? 'moon' : 'sun'} size={18} />
+            </button>
+            <button className="btn ghost small" aria-pressed={a11y.contrast}
+              aria-label={a11y.contrast ? 'إيقاف التباين العالي' : 'تفعيل التباين العالي'}
+              title="التباين العالي"
+              onClick={() => setA11y({ ...a11y, contrast: !a11y.contrast })}>
+              <Icon name="contrast" size={18} />
+            </button>
+            <button className="btn ghost small" aria-label="اقرأ الصفحة بالصوت" title="اقرأ الصفحة بالصوت"
+              onClick={() => {
+                const main = document.querySelector('.main');
+                if (!speakText((main ? main.innerText : '').slice(0, 9000), a11y.rate)) {
+                  setNotice('القراءة بالصوت غير مدعومة في هذا المتصفح.');
+                }
+              }}>
+              <Icon name="volume" size={18} />
             </button>
             {student
               ? <button className="btn secondary small" onClick={async () => {
@@ -204,12 +235,23 @@ export default function App() {
         {page === 'lectures' && <Lectures db={db} modules={modules} openModule={openModule} />}
         {page === 'tests' && (
           <Tests db={db} update={update} student={student} modules={modules} questionsOf={questionsOf}
-            presetModule={testModule} quickTestKey={quickTestKey} setNotice={setNotice} go={go} />
+            presetModule={testModule} quickTestKey={quickTestKey} redo={redo} setNotice={setNotice} go={go} />
         )}
         {page === 'library' && <Library db={db} update={update} student={student} setNotice={setNotice} />}
         {page === 'myLibrary' && <MyLibrary db={db} update={update} student={student} go={go} />}
         {page === 'summaries' && <SummariesPage modules={modules} student={student} setNotice={setNotice} />}
         {page === 'dhikr' && <DhikrPage setNotice={setNotice} />}
+        {page === 'calculator' && <CalculatorPage modules={modules} student={student} setNotice={setNotice} />}
+        {page === 'progress' && (
+          <ProgressPage db={db} student={student} modules={modules} go={go}
+            openModule={openModule} startRedo={startRedo} />
+        )}
+        {page === 'focus' && <FocusPage startQuickTest={startQuickTest} setNotice={setNotice} />}
+        {page === 'thesis' && <ThesisPage setNotice={setNotice} />}
+        {page === 'scan' && <ScanPage update={update} student={student} setNotice={setNotice} go={go} />}
+        {page === 'accessibility' && (
+          <AccessibilityPage prefs={a11y} setPrefs={setA11y} setNotice={setNotice} />
+        )}
         {page === 'ai' && <AiAssistant db={db} update={update} modules={modules} setNotice={setNotice} />}
         {page === 'community' && (
           <Community db={db} update={update} student={student} modules={modules}
@@ -226,7 +268,7 @@ export default function App() {
       </main>
 
       <nav className="bottomnav">
-        {nav.filter(([id]) => id !== 'summaries' && id !== 'dhikr').map(([id, ico, tone]) => (
+        {nav.filter(([id]) => !['summaries', 'dhikr', 'calculator', 'progress', 'focus', 'thesis', 'scan', 'accessibility'].includes(id)).map(([id, ico, tone]) => (
           <button key={id} className={navActive(id) ? 'active' : ''} onClick={() => { if (id === 'modules') setModulesPreset(null); go(id); }}>
             <IconTile name={ico} tone={tone} size={34} />{t(lang, id)}
           </button>
@@ -282,6 +324,20 @@ function Home({ lang, db, student, modules, go, openModule, openDept, specialtie
           <span><b>التسبيح والاستغفار والحوقلة</b><small>عدّاد هادئ للتسبيح والاستغفار والحوقلة بهدف وإحصائيات يومية</small></span>
           <Icon name="chevron-left" size={22} />
         </button>
+        {[
+          ['calculator', 'calculator', 'blue', 'حاسبة المعدل', 'معدل المقياس والسداسي والأرصدة، وشحال يلزمك في الاستدراك'],
+          ['progress', 'chart', 'green', 'متابعة التقدم', 'نسبة مراجعتك في كل مقياس والأسئلة اللي غلطت فيها باش تعاودها'],
+          ['focus', 'pomodoro', 'rose', 'مؤقت التركيز', '25 دقيقة قراية و5 دقائق راحة بدورات قابلة للتعديل'],
+          ['thesis', 'thesis', 'violet', 'مساعدة المذكرة', 'منهجية ونماذج خطة لليسانس والماستر وطريقة كتابة المراجع'],
+          ['scan', 'scan', 'sky', 'تصوير الدروس PDF', 'صوّر صفحات الدرس وحوّلها إلى ملف PDF واحد'],
+          ['accessibility', 'accessibility', 'teal', 'دعم الإعاقة البصرية', 'قراءة النص بالصوت وتباين عالٍ ونص كبير'],
+        ].map(([id, ico, tone, title, desc]) => (
+          <button type="button" className="card feature-tile" key={id} onClick={() => go(id)}>
+            <IconTile name={ico} tone={tone} size={56} />
+            <span><b>{title}</b><small>{desc}</small></span>
+            <Icon name="chevron-left" size={22} />
+          </button>
+        ))}
       </div>
       <div className="grid" style={{ marginBottom: 16 }}>
         <div className="card stat"><IconTile name="books" tone="blue" size={44} /><b>{modules.length}</b>مقياساً</div>
@@ -718,6 +774,7 @@ function ModuleDetail({ mod, db, update, student, questionsOf, go, setTestModule
             <div className="card" key={l.id}>
               <h3>{l.title}</h3><p className="muted">{l.summary}</p>
               <ul>{(l.concepts || []).map((c) => <li key={c.term}><b>{c.term}:</b> {c.def}</li>)}</ul>
+              <ReadButton text={() => `${l.title}. ${l.summary}. ${(l.concepts || []).map((c) => `${c.term}: ${c.def}`).join('. ')}`} />
             </div>
           ))}
         </div>
@@ -730,7 +787,11 @@ function ModuleDetail({ mod, db, update, student, questionsOf, go, setTestModule
               <ul>{(l.concepts || []).map((c) => <li key={c.term}><b>{c.term}:</b> {c.def}</li>)}</ul>
             </div>
           ))}
-          <button className="btn" onClick={printSummary}>تحميل / طباعة كـ PDF</button>
+          <div className="row">
+            <button className="btn" onClick={printSummary}>تحميل / طباعة كـ PDF</button>
+            <ReadButton className="btn secondary" label="اقرأ الملخص بالصوت"
+              text={() => lessons.map((l) => `${l.title}. ${(l.concepts || []).map((c) => `${c.term}: ${c.def}`).join('. ')}`).join('. ')} />
+          </div>
         </div>
       )}
       {tab === 'files' && (
@@ -820,7 +881,7 @@ function Lectures({ db, modules, openModule }) {
   );
 }
 
-function Tests({ db, update, student, modules, questionsOf, presetModule, quickTestKey, setNotice, go }) {
+function Tests({ db, update, student, modules, questionsOf, presetModule, quickTestKey, redo, setNotice, go }) {
   const [modId, setModId] = useState(presetModule?.id || modules[0]?.id);
   const [mode, setMode] = useState('random20');
   const [chapter, setChapter] = useState('');
@@ -872,7 +933,7 @@ function Tests({ db, update, student, modules, questionsOf, presetModule, quickT
         if (!bank.length) continue;
         const q = bank[(Math.floor(Math.random() * bank.length) + round) % bank.length];
         if (qs.some((x) => x.id === q.id)) continue;
-        qs.push({ ...q, moduleName: m.name });
+        qs.push({ ...q, moduleId: m.id, moduleName: m.name });
       }
       round += 1;
       if (round > 5) break;
@@ -887,16 +948,44 @@ function Tests({ db, update, student, modules, questionsOf, presetModule, quickT
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quickTestKey]);
 
+  // «عاودها»: redo quiz with only the questions the student got wrong.
+  const startRedo = () => {
+    const qs = (redo?.questions || []).map((d) => ({
+      id: d.questionId, text: d.text, options: d.options, correctIndex: d.correctIndex,
+      explanation: d.explanation, chapter: d.chapter, difficulty: d.difficulty || 'متوسط',
+      moduleId: d.moduleId, moduleName: d.moduleName,
+    }));
+    if (!qs.length) return;
+    setSessionMode('redo');
+    setSession([...qs].sort(() => Math.random() - 0.5));
+    setIdx(0); setAnswers({}); setSeconds(0); setResult(null);
+  };
+  useEffect(() => {
+    if (redo?.key) startRedo();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [redo?.key]);
+
   const finish = () => {
     const correct = session.filter((q) => answers[q.id] === q.correctIndex).length;
     const score20 = Math.round((correct / session.length) * 20 * 100) / 100;
     const isQuick = sessionMode === 'quick10';
+    const isRedo = sessionMode === 'redo';
     const attempt = {
       id: uid(), studentId: student?.id || 'guest',
-      moduleId: isQuick ? 'quicktest' : mod.id,
-      moduleName: isQuick ? 'اختبر نفسك — اختبار سريع مختلط' : mod.name,
+      moduleId: isQuick ? 'quicktest' : isRedo ? 'redo' : mod.id,
+      moduleName: isQuick ? 'اختبر نفسك — اختبار سريع مختلط'
+        : isRedo ? 'إعادة الأسئلة الخاطئة' : mod.name,
       total: session.length, correct, score20, seconds,
       mode: sessionMode || mode, createdAt: new Date().toISOString(),
+      // Per-question detail powers «متابعة التقدم» and the redo quiz.
+      details: session.map((q) => ({
+        questionId: q.id,
+        moduleId: q.moduleId || (isQuick || isRedo ? '' : mod.id),
+        moduleName: q.moduleName || mod.name,
+        text: q.text, options: q.options, correctIndex: q.correctIndex,
+        selectedIndex: answers[q.id] === undefined ? null : answers[q.id],
+        chapter: q.chapter, difficulty: q.difficulty, explanation: q.explanation,
+      })),
     };
     update((d) => { d.attempts.push(attempt); });
     if (supabaseMode && student) {

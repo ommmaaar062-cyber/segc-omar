@@ -327,3 +327,106 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--sky); outline-o
   .feature-head h1 { font-size: 22px; }
   .dhikr-count { font-size: 46px; }
 }
+
+/* Tools: calculator, progress, focus, thesis, scan, accessibility */
+.table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.gpa-table { min-width: 980px; }
+.gpa-table input { margin: 0; padding: 9px 10px; min-height: 44px; }
+.gpa-table td:first-child input { min-width: 170px; }
+.gpa-table input[type="number"] { width: 82px; }
+.gpa-need { min-width: 190px; line-height: 1.7; }
+.input-invalid { border-color: var(--red) !important; background: #fdecea; }
+.row-invalid td { background: color-mix(in srgb, var(--red) 6%, transparent); }
+.ring-wrap { position: relative; margin: 0 auto; }
+.ring-svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring-center {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 2px; pointer-events: none;
+}
+.ring-center b { font-size: 30px; color: var(--blue); }
+.ring-center small { color: var(--muted); font-weight: 700; }
+.progress-ring-card { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.wrong-q { border-top: 1px solid var(--border); padding: 12px 0 4px; margin-top: 12px; line-height: 1.8; }
+.check-row {
+  display: flex; align-items: flex-start; gap: 10px; min-height: 44px;
+  padding: 8px 4px; cursor: pointer; color: var(--text); font-weight: 600; line-height: 1.7;
+}
+.check-row input[type="checkbox"] { width: 22px; height: 22px; margin: 2px 0 0; flex: none; accent-color: var(--blue); }
+.lesson-checks { margin: 6px 0; }
+.lesson-checks .check-row { min-height: 40px; padding: 5px 4px; font-size: 14px; }
+input[type="range"] { min-height: 44px; accent-color: var(--blue); padding: 0; }
+.focus-card { text-align: center; }
+.focus-ring { position: relative; width: 240px; margin: 18px auto; }
+.focus-ring .ring-center b { display: none; }
+.focus-ring .ring-center small { margin-top: 74px; font-size: 15px; }
+.focus-time {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-size: 52px; font-weight: 800; color: var(--blue); font-variant-numeric: tabular-nums;
+  padding-bottom: 34px; pointer-events: none;
+}
+[data-theme="dark"] .focus-time, [data-theme="dark"] .ring-center b { color: #9ec7ff; }
+.focus-card .btn { min-height: 52px; padding-inline: 24px; }
+.thesis-section summary {
+  display: flex; align-items: center; gap: 10px; cursor: pointer;
+  font-weight: 800; font-size: 17px; min-height: 44px; list-style: none;
+}
+.thesis-section summary::-webkit-details-marker { display: none; }
+.plan-preview { max-height: 320px; overflow: auto; font-size: 13.5px; background: var(--blue-soft); border-radius: 12px; padding: 12px; margin: 10px 0; }
+.ref-row { border-top: 1px solid var(--border); padding: 10px 0; line-height: 1.8; }
+.ref-row:first-of-type { border-top: 0; }
+.scan-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; }
+.scan-page { margin: 0; padding: 10px; }
+.scan-page img {
+  width: 100%; aspect-ratio: 3 / 4; object-fit: contain; display: block;
+  background: #eef3fb; border-radius: 10px; border: 1px solid var(--border);
+}
+.scan-page figcaption {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-top: 10px; flex-wrap: wrap;
+}
+.scan-page .btn.small { min-height: 44px; min-width: 44px; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible,
+textarea:focus-visible, summary:focus-visible {
+  outline: 3px solid var(--sky); outline-offset: 2px;
+}
+
+/* Visual accessibility: large text + high contrast */
+html.a11y-large { font-size: 118%; }
+html.a11y-large body { font-size: 1.08rem; }
+html.a11y-large .btn, html.a11y-large .navbtn, html.a11y-large .tab { min-height: 52px; font-size: 1.05rem; }
+html.a11y-large .muted { font-size: 1rem; }
+html.a11y-contrast {
+  --bg: #000000; --card: #000000; --text: #ffffff; --muted: #f2f2f2;
+  --border: #ffffff; --blue: #ffff00; --blue-dark: #ffff00; --blue-soft: #1a1a1a;
+  --sky: #ffff00; --green: #00ff88; --red: #ff6b6b; --amber: #ffd166;
+  --shadow: none;
+}
+html.a11y-contrast body { background: #000; color: #fff; }
+html.a11y-contrast .card, html.a11y-contrast .sidebar, html.a11y-contrast .bottomnav,
+html.a11y-contrast input, html.a11y-contrast select, html.a11y-contrast textarea,
+html.a11y-contrast .option, html.a11y-contrast .dept-card, html.a11y-contrast .spec-card {
+  background: #000; color: #fff; border-color: #fff;
+}
+html.a11y-contrast .hero { background: #000; border: 3px solid #ffff00; color: #fff; }
+html.a11y-contrast .btn { background: #ffff00; color: #000; border: 2px solid #ffff00; }
+html.a11y-contrast .btn.secondary, html.a11y-contrast .btn.ghost {
+  background: #000; color: #ffff00; border: 2px solid #ffff00;
+}
+html.a11y-contrast .navbtn.active, html.a11y-contrast .tab.active,
+html.a11y-contrast .dept-chip.active { background: #ffff00; color: #000; }
+html.a11y-contrast .chip { background: #000; color: #ffff00; border: 1px solid #ffff00; }
+html.a11y-contrast .muted, html.a11y-contrast label { color: #f2f2f2; }
+html.a11y-contrast a, html.a11y-contrast .dept-enter, html.a11y-contrast .crumb { color: #ffff00; }
+html.a11y-contrast .icon-tile { background: #000; color: #ffff00; border: 2px solid #ffff00; box-shadow: none; }
+html.a11y-contrast .notice, html.a11y-contrast .success, html.a11y-contrast .error,
+html.a11y-contrast .ai-out, html.a11y-contrast .plan-preview {
+  background: #000; color: #fff; border: 2px solid #ffff00;
+}
+html.a11y-contrast .progress { background: #333; border: 1px solid #fff; }
+html.a11y-contrast .progress > div { background: #ffff00; }
+html.a11y-contrast .option.selected, html.a11y-contrast .option.correct { background: #1a1a1a; border-color: #ffff00; }
+html.a11y-contrast button:focus-visible, html.a11y-contrast a:focus-visible,
+html.a11y-contrast input:focus-visible, html.a11y-contrast select:focus-visible,
+html.a11y-contrast textarea:focus-visible {
+  outline: 4px solid #ffff00; outline-offset: 3px;
+}

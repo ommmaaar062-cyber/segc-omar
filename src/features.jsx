@@ -3,6 +3,7 @@ import { DEPARTMENTS } from './catalog.js';
 import { uid } from './store.js';
 import * as AI from './ai.js';
 import { Icon, IconTile } from './icons.jsx';
+import { ReadButton } from './tools.jsx';
 
 /* ================= تنظيم الملخصات ================= */
 const SUM_KEY = 'segc_summaries_v1';
@@ -205,6 +206,7 @@ export function SummariesPage({ modules, student, setNotice }) {
               <button className="btn ghost small" onClick={() => copy(s)}><Icon name="copy" size={15} /> نسخ</button>
               <button className="btn ghost small" onClick={() => download(s)}><Icon name="download" size={15} /> تحميل</button>
               <button className="btn ghost small" onClick={() => printSummary(s)}><Icon name="printer" size={15} /> طباعة</button>
+              <ReadButton text={() => `${s.title}. ${s.content}`} />
               <button className="btn danger small" onClick={() => remove(s)}><Icon name="trash" size={15} /> حذف</button>
             </div>
           </article>

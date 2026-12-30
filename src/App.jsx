@@ -1,0 +1,1541 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import readXlsxFile from 'read-excel-file';
+import {
+  UNIVERSITIES, LEVELS, DEPARTMENTS, BOOKS_SEED, buildCatalog,
+  generateQuestions, moduleLessons, moduleChapters,
+} from './catalog.js';
+import {
+  loadDb, saveDb, uid, supabaseMode, supabase, localRegister, localLogin,
+  localChangePassword, storeFileBlob, getFileBlob, supabaseRegister,
+  supabaseLogin, supabaseGoogleLogin, supabaseProfile, supabaseUploadFile,
+} from './store.js';
+import { LANGS, t } from './i18n.js';
+import * as AI from './ai.js';
+
+const CATALOG = buildCatalog();
+const deptName = (id) => DEPARTMENTS.find((d) => d.id === id)?.name || id;
+const levelName = (id) => LEVELS.find((l) => l.id === id)?.name || id;
+
+export default function App() {
+  const [db, setDb] = useState(loadDb);
+  const [page, setPage] = useState('home');
+  const [lang, setLang] = useState(localStorage.getItem('segc_lang') || 'ar');
+  const [theme, setTheme] = useState(localStorage.getItem('segc_theme') || 'light');
+  const [selModule, setSelModule] = useState(null);
+  const [testModule, setTestModule] = useState(null);
+  const [installEvt, setInstallEvt] = useState(null);
+  const [notice, setNotice] = useState('');
+
+  const update = (mutate) => {
+    const next = { ...db };
+    mutate(next);
+    saveDb(next);
+    setDb(next);
+  };
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = LANGS.find((l) => l.id === lang)?.dir || 'rtl';
+    localStorage.setItem('segc_lang', lang);
+  }, [lang]);
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem('segc_theme', theme);
+  }, [theme]);
+  useEffect(() => {
+    const handler = (e) => { e.preventDefault(); setInstallEvt(e); };
+    window.addEventListener('beforeinstallprompt', handler);
+    return () => window.removeEventListener('beforeinstallprompt', handler);
+  }, []);
+  // Supabase session restore
+  useEffect(() => {
+    if (!supabaseMode) return;
+    supabase.auth.getSession().then(async ({ data }) => {
+      const user = data.session?.user;
+      if (!user) return;
+      const profile = await supabaseProfile(user.id);
+      if (profile) {
+        update((d) => {
+          const student = {
+            id: profile.id, name: profile.name, email: profile.email, university: profile.university,
+            level: profile.level, deptId: profile.dept_id, specialty: profile.specialty,
+            role: profile.role, active: profile.active, avatar: profile.avatar || '',
+          };
+          d.students = [...d.students.filter((s) => s.id !== student.id), student];
+          d.session = { studentId: student.id };
+        });
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const student = db.session ? db.students.find((s) => s.id === db.session.studentId) : null;
+  const universities = [...UNIVERSITIES, ...db.customUniversities];
+  const modules = useMemo(() => {
+    const deleted = new Set(db.deletedModuleIds);
+    return [...CATALOG.filter((m) => !deleted.has(m.id)), ...db.customModules];
+  }, [db.deletedModuleIds, db.customModules]);
+  const specialtiesOf = (deptId) => [
+    'جذع مشترك', `مسار ${deptName(deptId)}`,
+    ...(DEPARTMENTS.find((d) => d.id === deptId)?.specialties || []),
+    ...db.customSpecialties.filter((s) => s.deptId === deptId).map((s) => s.name),
+  ];
+  const questionsOf = (mod) => {
+    const deleted = new Set(db.deletedQuestionIds);
+    return [
+      ...generateQuestions(mod, 50).filter((q) => !deleted.has(q.id)),
+      ...db.customQuestions.filter((q) => q.moduleId === mod.id),
+    ];
+  };
+
+  const nav = [
+    ['home', '🏠'], ['departments', '🎓'], ['modules', '📚'], ['lectures', '🎙️'],
+    ['tests', '📝'], ['library', '🏛️'], ['ai', '🤖'], ['community', '👥'],
+    ['myLibrary', '🔖'], ['account', '👤'], ['admin', '🛠️'],
+  ];
+  const go = (p) => { setPage(p); window.scrollTo(0, 0); };
+  const openModule = (mod) => { setSelModule(mod); go('module'); };
+
+  return (
+    <div className="layout">
+      <aside className="sidebar">
+        <div className="logo">
+          <img src="/icons/icon-192.png" alt="SEGC" />
+          <div><b>SEGC</b><small>راجع، تدرّب، ونجّح</small></div>
+        </div>
+        <p className="muted" style={{ fontSize: 12.5 }}>{supabaseMode ? t(lang, 'cloudMode') : t(lang, 'localMode')}</p>
+        {nav.map(([id, ico]) => (
+          <button key={id} className={`navbtn ${page === id ? 'active' : ''}`} onClick={() => go(id)}>
+            <span>{ico}</span>{t(lang, id)}
+          </button>
+        ))}
+        {installEvt && (
+          <button className="btn" style={{ width: '100%', marginTop: 12 }}
+            onClick={async () => { installEvt.prompt(); await installEvt.userChoice; setInstallEvt(null); }}>
+            📲 تثبيت التطبيق
+          </button>
+        )}
+      </aside>
+
+      <main className="main">
+        <div className="topbar">
+          <div className="row">
+            {student ? (
+              <>
+                <span className="avatar">{(student.name || '؟').slice(0, 1)}</span>
+                <div><b>{student.name}</b><div className="muted">{levelName(student.level)} • {student.specialty}</div></div>
+              </>
+            ) : <b>SEGC</b>}
+          </div>
+          <div className="tools">
+            <select value={lang} onChange={(e) => setLang(e.target.value)} aria-label="Language">
+              {LANGS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
+            </select>
+            <button className="btn ghost small" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>
+              {theme === 'light' ? '🌙' : '☀️'}
+            </button>
+            {student
+              ? <button className="btn secondary small" onClick={async () => {
+                  if (supabaseMode) await supabase.auth.signOut();
+                  update((d) => { d.session = null; }); go('home');
+                }}>{t(lang, 'logout')}</button>
+              : <button className="btn small" onClick={() => go('account')}>{t(lang, 'login')}</button>}
+          </div>
+        </div>
+
+        {notice && <div className="success">{notice}<button className="btn ghost small" style={{ float: 'inline-end' }} onClick={() => setNotice('')}>✕</button></div>}
+
+        {page === 'home' && (
+          <Home lang={lang} db={db} student={student} modules={modules} go={go} openModule={openModule} installEvt={installEvt} setInstallEvt={setInstallEvt} />
+        )}
+        {page === 'departments' && <Departments modules={modules} go={go} />}
+        {page === 'modules' && (
+          <Modules lang={lang} modules={modules} universities={universities} specialtiesOf={specialtiesOf}
+            student={student} openModule={openModule} questionsOf={questionsOf} />
+        )}
+        {page === 'module' && selModule && (
+          <ModuleDetail mod={selModule} db={db} update={update} student={student} questionsOf={questionsOf}
+            go={go} setTestModule={setTestModule} setNotice={setNotice} />
+        )}
+        {page === 'lectures' && <Lectures db={db} modules={modules} openModule={openModule} />}
+        {page === 'tests' && (
+          <Tests db={db} update={update} student={student} modules={modules} questionsOf={questionsOf}
+            presetModule={testModule} setNotice={setNotice} go={go} />
+        )}
+        {page === 'library' && <Library db={db} update={update} student={student} setNotice={setNotice} />}
+        {page === 'myLibrary' && <MyLibrary db={db} update={update} student={student} go={go} />}
+        {page === 'ai' && <AiAssistant db={db} update={update} modules={modules} setNotice={setNotice} />}
+        {page === 'community' && (
+          <Community db={db} update={update} student={student} modules={modules}
+            universities={universities} specialtiesOf={specialtiesOf} go={go} setNotice={setNotice} />
+        )}
+        {page === 'account' && (
+          <Account db={db} update={update} student={student} universities={universities}
+            specialtiesOf={specialtiesOf} setNotice={setNotice} go={go} />
+        )}
+        {page === 'admin' && (
+          <Admin db={db} update={update} student={student} modules={modules} universities={universities}
+            specialtiesOf={specialtiesOf} questionsOf={questionsOf} setNotice={setNotice} />
+        )}
+      </main>
+
+      <nav className="bottomnav">
+        {nav.map(([id, ico]) => (
+          <button key={id} className={page === id ? 'active' : ''} onClick={() => go(id)}>
+            <span className="ico">{ico}</span>{t(lang, id)}
+          </button>
+        ))}
+      </nav>
+    </div>
+  );
+}
+
+function Home({ lang, db, student, modules, go, openModule, installEvt, setInstallEvt }) {
+  const myAttempts = student ? db.attempts.filter((a) => a.studentId === student.id) : [];
+  const avg = myAttempts.length ? (myAttempts.reduce((a, x) => a + x.score20, 0) / myAttempts.length).toFixed(2) : '—';
+  const myModules = student
+    ? modules.filter((m) => m.level === student.level && m.deptId === student.deptId &&
+        (m.specialty === student.specialty || m.specialty === 'جذع مشترك' || m.specialty.startsWith('مسار'))).slice(0, 6)
+    : modules.slice(0, 6);
+  return (
+    <>
+      <section className="hero">
+        <h1>SEGC 📖↗️</h1>
+        <p>{t(lang, 'tagline')}. مقاييس ومحاضرات وملخصات وامتحانات وبنك أسئلة QCM ومساعد ذكاء اصطناعي في مكان واحد — مجاناً للطلبة، دون تسجيل دخول إلى أي منصة أخرى.</p>
+        <div className="row" style={{ marginTop: 14 }}>
+          <button className="btn secondary" onClick={() => go('modules')}>تصفح المقاييس</button>
+          <button className="btn ghost" style={{ color: '#fff', borderColor: '#fff' }} onClick={() => go('tests')}>ابدأ اختباراً</button>
+          {installEvt && (
+            <button className="btn ghost" style={{ color: '#fff', borderColor: '#fff' }}
+              onClick={async () => { installEvt.prompt(); await installEvt.userChoice; setInstallEvt(null); }}>
+              📲 تثبيت على الهاتف
+            </button>
+          )}
+        </div>
+      </section>
+      <div className="grid" style={{ marginBottom: 16 }}>
+        <div className="card stat"><b>{modules.length}</b>مقياساً</div>
+        <div className="card stat"><b>{modules.length * 50}+</b>سؤال QCM</div>
+        <div className="card stat"><b>42</b>تخصصاً ومساراً</div>
+        <div className="card stat"><b>{avg}</b>معدلك من 20 ({myAttempts.length} اختباراً)</div>
+      </div>
+      <h2>{student ? 'مقاييسك' : 'ابدأ من هنا'}</h2>
+      <div className="grid">
+        {myModules.map((m) => (
+          <div className="card" key={m.id}>
+            <span className="chip">{m.level}</span><span className="chip">{m.semester}</span>
+            <h3>{m.name}</h3>
+            <p className="muted">{deptName(m.deptId)} • {m.specialty}</p>
+            <button className="btn small" onClick={() => openModule(m)}>فتح المقياس</button>
+          </div>
+        ))}
+      </div>
+      <div className="notice">
+        كتالوج المقاييس والتخصصات المدمج هو كتالوج بداية قابل للتعديل من لوحة الإدارة، وليس برنامجاً رسمياً لأي جامعة.
+        يجب ضبطه وفق عرض التكوين الرسمي لكل جامعة وسنة جامعية.
+      </div>
+    </>
+  );
+}
+
+function Departments({ modules, go }) {
+  return (
+    <>
+      <h1>الأقسام والتخصصات</h1>
+      <div className="grid">
+        {DEPARTMENTS.map((d) => (
+          <div className="card" key={d.id}>
+            <h3>{d.icon} قسم {d.name}</h3>
+            <p className="muted">{modules.filter((m) => m.deptId === d.id).length} مقياساً في الكتالوج</p>
+            <div>{d.specialties.map((s) => <span className="chip" key={s}>{s}</span>)}</div>
+            <button className="btn small" style={{ marginTop: 10 }} onClick={() => go('modules')}>عرض المقاييس</button>
+          </div>
+        ))}
+      </div>
+      <h2>المستويات والسداسيات</h2>
+      <div className="grid">
+        {LEVELS.map((l) => (
+          <div className="card" key={l.id}><h3>{l.id} — {l.name}</h3><p className="muted">السداسيات: {l.semesters.join(' و')}</p></div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function Modules({ lang, modules, universities, specialtiesOf, student, openModule, questionsOf }) {
+  const [uni, setUni] = useState(student?.university || universities[0]);
+  const [level, setLevel] = useState(student?.level || '1L');
+  const [deptId, setDeptId] = useState(student?.deptId || 'econ');
+  const [specialty, setSpecialty] = useState('');
+  const [semester, setSemester] = useState('');
+  const [q, setQ] = useState('');
+  const list = modules.filter((m) =>
+    m.level === level && m.deptId === deptId &&
+    (!specialty || m.specialty === specialty) &&
+    (!semester || m.semester === semester) &&
+    (!q || m.name.includes(q)));
+  return (
+    <>
+      <h1>{t(lang, 'modules')}</h1>
+      <div className="filters">
+        <select value={uni} onChange={(e) => setUni(e.target.value)} aria-label="الجامعة">
+          {universities.map((u) => <option key={u}>{u}</option>)}
+        </select>
+        <select value={level} onChange={(e) => { setLevel(e.target.value); setSemester(''); }} aria-label="المستوى">
+          {LEVELS.map((l) => <option key={l.id} value={l.id}>{l.id} — {l.name}</option>)}
+        </select>
+        <select value={deptId} onChange={(e) => { setDeptId(e.target.value); setSpecialty(''); }} aria-label="القسم">
+          {DEPARTMENTS.map((d) => <option key={d.id} value={d.id}>{d.icon} {d.name}</option>)}
+        </select>
+        <select value={specialty} onChange={(e) => setSpecialty(e.target.value)} aria-label="التخصص">
+          <option value="">كل التخصصات</option>
+          {specialtiesOf(deptId).map((s) => <option key={s}>{s}</option>)}
+        </select>
+        <select value={semester} onChange={(e) => setSemester(e.target.value)} aria-label="السداسي">
+          <option value="">كل السداسيات</option>
+          {(LEVELS.find((l) => l.id === level)?.semesters || []).map((s) => <option key={s}>{s}</option>)}
+        </select>
+        <input placeholder="ابحث عن مقياس…" value={q} onChange={(e) => setQ(e.target.value)} />
+      </div>
+      <p className="muted">{uni} • {list.length} مقياساً. إذا لم تجد مقاييس جامعتك بالضبط، يمكن للإدارة ضبط البرنامج من لوحة الإدارة.</p>
+      <div className="grid">
+        {list.map((m) => (
+          <div className="card" key={m.id}>
+            <span className="chip">{m.level}</span><span className="chip">{m.semester}</span><span className="chip amber">{m.type}</span>
+            <h3>{m.name}</h3>
+            <p className="muted">{deptName(m.deptId)} • {m.specialty}<br />بنك الأسئلة: {questionsOf(m).length} سؤالاً على الأقل</p>
+            <button className="btn small" onClick={() => openModule(m)}>فتح المقياس</button>
+          </div>
+        ))}
+      </div>
+      {!list.length && <div className="notice">لا توجد مقاييس مطابقة. جرّب تغيير المستوى أو التخصص، أو أضفها من لوحة الإدارة.</div>}
+    </>
+  );
+}
+
+function FileUpload({ db, update, student, mod, setNotice, kind }) {
+  const [title, setTitle] = useState('');
+  const [desc, setDesc] = useState('');
+  const fileRef = useRef(null);
+  const upload = async () => {
+    const file = fileRef.current?.files?.[0];
+    if (!file) { alert('اختر ملفاً أولاً (PDF أو DOCX أو PPTX أو XLSX)'); return; }
+    if (!/\.(pdf|docx|pptx|xlsx)$/i.test(file.name)) { alert('نوع الملف غير مدعوم. الأنواع المقبولة: PDF, DOCX, PPTX, XLSX'); return; }
+    const id = uid();
+    let url = '';
+    if (supabaseMode) {
+      url = await supabaseUploadFile(file, `${mod?.id || 'general'}/${id}-${file.name}`);
+    } else {
+      await storeFileBlob(id, file);
+    }
+    update((d) => {
+      d.files.push({
+        id, title: title || file.name, desc, kind: kind || 'ملف', fileName: file.name,
+        mime: file.type, size: file.size, url, moduleId: mod?.id || '', moduleName: mod?.name || '',
+        university: student?.university || '', deptId: mod?.deptId || student?.deptId || '',
+        specialty: mod?.specialty || student?.specialty || '', level: mod?.level || student?.level || '',
+        semester: mod?.semester || '', publisher: student?.name || 'زائر', publisherId: student?.id || '',
+        createdAt: new Date().toISOString(),
+      });
+    });
+    setTitle(''); setDesc('');
+    setNotice('تم رفع الملف ونشره بنجاح.');
+  };
+  return (
+    <div className="card">
+      <h3>رفع ونشر ملف</h3>
+      <label>العنوان</label>
+      <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="مثال: ملخص الفصل الأول" />
+      <label>الوصف</label>
+      <input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="وصف قصير للملف" />
+      <label>الملف (PDF / DOCX / PPTX / XLSX)</label>
+      <input type="file" ref={fileRef} accept=".pdf,.docx,.pptx,.xlsx" />
+      <button className="btn" onClick={upload}>رفع ونشر</button>
+      <p className="muted">انشر فقط ما تملك حق توزيعه. {supabaseMode ? 'يُحفظ الملف في Supabase Storage.' : 'في الوضع المحلي يُحفظ الملف على هذا الجهاز (IndexedDB).'}</p>
+    </div>
+  );
+}
+
+function FileList({ files, db, update, student }) {
+  const [viewUrl, setViewUrl] = useState('');
+  const open = async (f) => {
+    if (f.url) { setViewUrl(f.url); return; }
+    const blob = await getFileBlob(f.id);
+    if (!blob) { alert('الملف غير موجود على هذا الجهاز (الوضع المحلي).'); return; }
+    setViewUrl(URL.createObjectURL(blob));
+  };
+  const save = (f) => update((d) => {
+    if (!d.saves.some((s) => s.studentId === student?.id && s.itemId === f.id)) {
+      d.saves.push({ id: uid(), studentId: student?.id || 'guest', itemType: 'file', itemId: f.id, title: f.title });
+    }
+  });
+  if (!files.length) return <p className="muted">لا توجد ملفات منشورة بعد. كن أول من ينشر.</p>;
+  return (
+    <>
+      <div className="grid">
+        {files.map((f) => (
+          <div className="card" key={f.id}>
+            <span className="chip">{f.kind}</span>
+            <h3>{f.title}</h3>
+            <p className="muted">{f.desc}<br />{f.fileName} • نشره {f.publisher} • {new Date(f.createdAt).toLocaleDateString('ar-DZ')}</p>
+            <div className="row">
+              <button className="btn small" onClick={() => open(f)}>قراءة / فتح</button>
+              <button className="btn secondary small" onClick={() => save(f)}>حفظ في مكتبتي</button>
+            </div>
+          </div>
+        ))}
+      </div>
+      {viewUrl && (
+        <div style={{ marginTop: 16 }}>
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <h3>قارئ الملفات</h3>
+            <span className="row">
+              <a className="btn secondary small" href={viewUrl} download>تحميل</a>
+              <button className="btn ghost small" onClick={() => setViewUrl('')}>إغلاق</button>
+            </span>
+          </div>
+          <iframe className="pdf" title="قارئ PDF" src={viewUrl} />
+          <p className="muted">للتنقل والتكبير والبحث داخل PDF استخدم أدوات القارئ المدمجة في متصفحك.</p>
+        </div>
+      )}
+    </>
+  );
+}
+
+function ModuleDetail({ mod, db, update, student, questionsOf, go, setTestModule, setNotice }) {
+  const [tab, setTab] = useState('overview');
+  const lessons = [...moduleLessons(mod), ...db.customLessons.filter((l) => l.moduleId === mod.id)];
+  const questions = questionsOf(mod);
+  const files = db.files.filter((f) => f.moduleId === mod.id);
+  const books = [...BOOKS_SEED, ...db.books].filter((b) => b.deptId === mod.deptId);
+  const tabs = [
+    ['overview', 'نظرة عامة'], ['lessons', 'المحاضرات'], ['summary', 'الملخصات'], ['files', 'ملفات PDF'],
+    ['questions', 'بنك الأسئلة'], ['exercises', 'التمارين والحلول'], ['exams', 'الامتحانات السابقة'],
+    ['books', 'الكتب والمراجع'], ['ai', 'مساعد الذكاء الاصطناعي'],
+  ];
+  const printSummary = () => {
+    const w = window.open('', '_blank');
+    w.document.write(`<html dir="rtl" lang="ar"><head><title>ملخص ${mod.name}</title>
+      <style>body{font-family:Tahoma,sans-serif;line-height:2;padding:32px}h1{color:#0b53c4}</style></head><body>
+      <h1>ملخص مقياس ${mod.name}</h1><p>${deptName(mod.deptId)} • ${mod.specialty} • ${mod.level} • ${mod.semester}</p>
+      ${lessons.map((l) => `<h2>${l.title}</h2><p>${l.summary}</p><ul>${(l.concepts || []).map((c) => `<li><b>${c.term}:</b> ${c.def}</li>`).join('')}</ul>`).join('')}
+      <script>window.print()</script></body></html>`);
+    w.document.close();
+  };
+  return (
+    <>
+      <button className="btn ghost small" onClick={() => go('modules')}>← عودة إلى المقاييس</button>
+      <h1>{mod.name}</h1>
+      <div>
+        <span className="chip">{mod.level} — {levelName(mod.level)}</span>
+        <span className="chip">{mod.semester}</span>
+        <span className="chip">{deptName(mod.deptId)}</span>
+        <span className="chip">{mod.specialty}</span>
+        <span className="chip amber">{mod.type}</span>
+        <span className="chip green">{questions.length} سؤال QCM</span>
+      </div>
+      <div className="tabs">
+        {tabs.map(([id, label]) => (
+          <button key={id} className={`tab ${tab === id ? 'active' : ''}`} onClick={() => setTab(id)}>{label}</button>
+        ))}
+      </div>
+
+      {tab === 'overview' && (
+        <div className="card">
+          <h3>وصف المقياس</h3>
+          <p className="muted">
+            مقياس {mod.name} لطلبة {levelName(mod.level)}، قسم {deptName(mod.deptId)}، تخصص {mod.specialty}،
+            في السداسي {mod.semester}. يحتوي على {lessons.length} دروس، وبنك أسئلة من {questions.length} سؤالاً
+            بأربعة خيارات وشرح لكل إجابة، وتمارين وحلول وامتحانات سابقة وكتب ومراجع.
+          </p>
+          <div className="row">
+            <button className="btn" onClick={() => { setTestModule(mod); go('tests'); }}>ابدأ اختباراً في هذا المقياس</button>
+            <button className="btn secondary" onClick={printSummary}>ملخص قابل للطباعة / PDF</button>
+          </div>
+        </div>
+      )}
+      {tab === 'lessons' && (
+        <div className="grid">
+          {lessons.map((l) => (
+            <div className="card" key={l.id}>
+              <h3>{l.title}</h3><p className="muted">{l.summary}</p>
+              <ul>{(l.concepts || []).map((c) => <li key={c.term}><b>{c.term}:</b> {c.def}</li>)}</ul>
+            </div>
+          ))}
+        </div>
+      )}
+      {tab === 'summary' && (
+        <div className="card">
+          <h3>ملخص المقياس</h3>
+          {lessons.map((l) => (
+            <div key={l.id}><h4>{l.title}</h4>
+              <ul>{(l.concepts || []).map((c) => <li key={c.term}><b>{c.term}:</b> {c.def}</li>)}</ul>
+            </div>
+          ))}
+          <button className="btn" onClick={printSummary}>تحميل / طباعة كـ PDF</button>
+        </div>
+      )}
+      {tab === 'files' && (
+        <>
+          <FileList files={files} db={db} update={update} student={student} />
+          <div style={{ height: 14 }} />
+          <FileUpload db={db} update={update} student={student} mod={mod} setNotice={setNotice} kind="محاضرة / ملخص" />
+        </>
+      )}
+      {tab === 'questions' && (
+        <>
+          <p className="muted">بنك أسئلة مستقل لهذا المقياس: {questions.length} سؤالاً، مصنفة حسب الفصل والصعوبة، مع شرح لكل إجابة.</p>
+          <button className="btn" onClick={() => { setTestModule(mod); go('tests'); }}>اختبر نفسك الآن</button>
+          <div style={{ height: 12 }} />
+          {questions.slice(0, 10).map((q) => (
+            <div className="card" key={q.id} style={{ marginBottom: 10 }}>
+              <span className="chip">{q.chapter}</span><span className="chip amber">{q.difficulty}</span>
+              <h3>{q.number}. {q.text}</h3>
+              <ol>{q.options.map((o, i) => <li key={i} style={i === q.correctIndex ? { color: 'var(--green)', fontWeight: 700 } : {}}>{o}</li>)}</ol>
+              <p className="muted">الشرح: {q.explanation}</p>
+            </div>
+          ))}
+          <p className="muted">تظهر أول 10 أسئلة للمعاينة؛ البنك الكامل متاح في الاختبارات.</p>
+        </>
+      )}
+      {tab === 'exercises' && (
+        <div className="grid">
+          {moduleChapters(mod).map((ch, i) => (
+            <div className="card" key={ch}>
+              <h3>تمرين {i + 1}: {ch}</h3>
+              <p className="muted">طبّق مفاهيم هذا الفصل على حالة واقعية من مؤسسة جزائرية، ثم قارن حلك بالحل النموذجي.</p>
+              <details><summary>الحل النموذجي</summary>
+                <p className="muted">1) تحديد المعطيات والمفاهيم ذات الصلة. 2) اختيار النموذج أو القانون المناسب. 3) التطبيق والحساب. 4) تفسير النتيجة وربطها بالواقع. راجع درس «{ch}» لمزيد من التفاصيل.</p>
+              </details>
+            </div>
+          ))}
+        </div>
+      )}
+      {tab === 'exams' && (
+        <>
+          <div className="grid">
+            {[2023, 2024, 2025].map((y) => (
+              <div className="card" key={y}>
+                <h3>امتحان {mod.name} — {y}</h3>
+                <p className="muted">نموذج امتحان تدريبي من بنك أسئلة المقياس (50 سؤالاً). الامتحانات الرسمية للجامعات ينشرها الطلبة والأساتذة كملفات أدناه.</p>
+                <button className="btn small" onClick={() => { setTestModule(mod); go('tests'); }}>حل النموذج كاختبار شامل</button>
+              </div>
+            ))}
+          </div>
+          <div style={{ height: 14 }} />
+          <FileList files={files.filter((f) => /امتحان/.test(f.kind + f.title))} db={db} update={update} student={student} />
+          <div style={{ height: 14 }} />
+          <FileUpload db={db} update={update} student={student} mod={mod} setNotice={setNotice} kind="امتحان سابق" />
+        </>
+      )}
+      {tab === 'books' && (
+        <div className="grid">
+          {books.map((b) => (
+            <div className="card" key={b.id}><h3>📖 {b.title}</h3><p className="muted">{b.author}<br />{b.description}</p>
+              {b.link && <a href={b.link} target="_blank" rel="noreferrer">رابط الوصول</a>}</div>
+          ))}
+        </div>
+      )}
+      {tab === 'ai' && <AiAssistant db={db} update={update} modules={[mod]} setNotice={setNotice} embedded />}
+    </>
+  );
+}
+
+function Lectures({ db, modules, openModule }) {
+  const [q, setQ] = useState('');
+  const list = modules.filter((m) => !q || m.name.includes(q)).slice(0, 24);
+  return (
+    <>
+      <h1>المحاضرات والملخصات</h1>
+      <input placeholder="ابحث عن مقياس أو محاضرة…" value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="grid">
+        {list.map((m) => (
+          <div className="card" key={m.id}>
+            <span className="chip">{m.level}</span><span className="chip">{m.semester}</span>
+            <h3>{m.name}</h3>
+            <p className="muted">{moduleLessons(m).length} دروس • {db.files.filter((f) => f.moduleId === m.id).length} ملفاً منشوراً</p>
+            <button className="btn small" onClick={() => openModule(m)}>قراءة المحاضرات</button>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function Tests({ db, update, student, modules, questionsOf, presetModule, setNotice, go }) {
+  const [modId, setModId] = useState(presetModule?.id || modules[0]?.id);
+  const [mode, setMode] = useState('random20');
+  const [chapter, setChapter] = useState('');
+  const [difficulty, setDifficulty] = useState('متوسط');
+  const [timerOn, setTimerOn] = useState(true);
+  const [session, setSession] = useState(null);
+  const [idx, setIdx] = useState(0);
+  const [answers, setAnswers] = useState({});
+  const [seconds, setSeconds] = useState(0);
+  const [result, setResult] = useState(null);
+  const mod = modules.find((m) => m.id === modId) || modules[0];
+
+  useEffect(() => { if (presetModule) setModId(presetModule.id); }, [presetModule]);
+  useEffect(() => {
+    if (!session || result) return;
+    const iv = setInterval(() => setSeconds((s) => s + 1), 1000);
+    return () => clearInterval(iv);
+  }, [session, result]);
+
+  const start = () => {
+    let qs = questionsOf(mod);
+    if (mode === 'chapter') qs = qs.filter((q) => q.chapter === (chapter || moduleChapters(mod)[0]));
+    if (mode === 'difficulty') qs = qs.filter((q) => q.difficulty === difficulty);
+    const count = mode === 'full50' ? 50 : mode === 'random10' ? 10 : mode === 'random30' ? 30 : 20;
+    qs = [...qs].sort(() => Math.random() - 0.5).slice(0, Math.min(count, qs.length));
+    if (!qs.length) { alert('لا توجد أسئلة مطابقة لهذا الاختيار.'); return; }
+    setSession(qs); setIdx(0); setAnswers({}); setSeconds(0); setResult(null);
+  };
+
+  const finish = () => {
+    const correct = session.filter((q) => answers[q.id] === q.correctIndex).length;
+    const score20 = Math.round((correct / session.length) * 20 * 100) / 100;
+    const attempt = {
+      id: uid(), studentId: student?.id || 'guest', moduleId: mod.id, moduleName: mod.name,
+      total: session.length, correct, score20, seconds, mode, createdAt: new Date().toISOString(),
+    };
+    update((d) => { d.attempts.push(attempt); });
+    if (supabaseMode && student) {
+      supabase.from('attempts').insert({
+        student_id: student.id, module_id: mod.id, module_name: mod.name,
+        total: attempt.total, correct, score20, seconds, mode,
+      }).then(() => {});
+    }
+    setResult(attempt);
+  };
+
+  if (!mod) return <p>لا توجد مقاييس بعد.</p>;
+  const myAttempts = db.attempts.filter((a) => a.studentId === (student?.id || 'guest')).slice(-10).reverse();
+
+  return (
+    <>
+      <h1>الاختبارات</h1>
+      {!session && (
+        <div className="card">
+          <label>المقياس</label>
+          <select value={modId} onChange={(e) => setModId(e.target.value)}>
+            {modules.map((m) => <option key={m.id} value={m.id}>{m.level} • {m.semester} • {m.name} ({m.specialty})</option>)}
+          </select>
+          <label>نوع الاختبار</label>
+          <select value={mode} onChange={(e) => setMode(e.target.value)}>
+            <option value="random10">عشوائي — 10 أسئلة</option>
+            <option value="random20">عشوائي — 20 سؤالاً</option>
+            <option value="random30">عشوائي — 30 سؤالاً</option>
+            <option value="full50">شامل — 50 سؤالاً</option>
+            <option value="chapter">حسب الدرس / الفصل</option>
+            <option value="difficulty">حسب مستوى الصعوبة</option>
+          </select>
+          {mode === 'chapter' && (
+            <><label>الفصل</label>
+              <select value={chapter} onChange={(e) => setChapter(e.target.value)}>
+                <option value="">اختر الفصل…</option>
+                {moduleChapters(mod).map((c) => <option key={c}>{c}</option>)}
+              </select></>
+          )}
+          {mode === 'difficulty' && (
+            <><label>الصعوبة</label>
+              <select value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
+                <option>سهل</option><option>متوسط</option><option>صعب</option>
+              </select></>
+          )}
+          <label className="row" style={{ margin: '8px 0' }}>
+            <input type="checkbox" style={{ width: 'auto', margin: 0 }} checked={timerOn} onChange={(e) => setTimerOn(e.target.checked)} />
+            إظهار مؤقت الاختبار
+          </label>
+          <button className="btn" onClick={start}>ابدأ الاختبار</button>
+          {!student && <p className="muted">يمكنك الاختبار كزائر، لكن إنشاء حساب يحفظ نتائجك ومتابعة تقدمك. <button className="btn ghost small" onClick={() => go('account')}>إنشاء حساب</button></p>}
+        </div>
+      )}
+
+      {session && !result && (
+        <div className="card">
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <b>السؤال {idx + 1} من {session.length}</b>
+            {timerOn && <span className="chip">⏱️ {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span>}
+            <span className="chip amber">{session[idx].difficulty}</span>
+          </div>
+          <div className="progress"><div style={{ width: `${((idx + 1) / session.length) * 100}%` }} /></div>
+          <p className="muted">{session[idx].chapter}</p>
+          <h3>{session[idx].text}</h3>
+          {session[idx].options.map((o, i) => (
+            <button key={i} className={`option ${answers[session[idx].id] === i ? 'selected' : ''}`}
+              onClick={() => setAnswers({ ...answers, [session[idx].id]: i })}>{o}</button>
+          ))}
+          <div className="row" style={{ justifyContent: 'space-between', marginTop: 12 }}>
+            <button className="btn secondary" disabled={idx === 0} onClick={() => setIdx(idx - 1)}>السابق</button>
+            {idx < session.length - 1
+              ? <button className="btn" onClick={() => setIdx(idx + 1)}>التالي</button>
+              : <button className="btn" onClick={() => {
+                  const unanswered = session.filter((q) => answers[q.id] === undefined).length;
+                  if (unanswered && !confirm(`لديك ${unanswered} سؤالاً دون إجابة. إنهاء الاختبار الآن؟`)) return;
+                  finish();
+                }}>إنهاء وتصحيح</button>}
+          </div>
+        </div>
+      )}
+
+      {result && (
+        <>
+          <div className="card stat">
+            <b>{result.score20} / 20</b>
+            <p className="muted">أجبت صحيحاً عن {result.correct} من {result.total} سؤالاً في {Math.floor(result.seconds / 60)} دقيقة و{result.seconds % 60} ثانية. حُفظت نتيجتك في حسابك.</p>
+            <div className="row" style={{ justifyContent: 'center' }}>
+              <button className="btn" onClick={() => { setSession(null); setResult(null); }}>اختبار جديد</button>
+            </div>
+          </div>
+          <h2>مراجعة الإجابات والشرح</h2>
+          {session.map((q, i) => (
+            <div className="card" key={q.id} style={{ marginBottom: 10 }}>
+              <span className={`chip ${answers[q.id] === q.correctIndex ? 'green' : ''}`}>
+                {answers[q.id] === q.correctIndex ? '✅ صحيحة' : '❌ خاطئة'}
+              </span>
+              <h3>{i + 1}. {q.text}</h3>
+              {q.options.map((o, oi) => (
+                <div key={oi} className={`option ${oi === q.correctIndex ? 'correct' : answers[q.id] === oi ? 'wrong' : ''}`}>{o}</div>
+              ))}
+              <p className="muted">الشرح: {q.explanation}</p>
+            </div>
+          ))}
+        </>
+      )}
+
+      {!!myAttempts.length && !session && (
+        <>
+          <h2>نتائجي الأخيرة</h2>
+          <div className="card"><table>
+            <thead><tr><th>المقياس</th><th>النتيجة</th><th>الصحيح</th><th>التاريخ</th></tr></thead>
+            <tbody>{myAttempts.map((a) => (
+              <tr key={a.id}><td>{a.moduleName}</td><td><b>{a.score20}/20</b></td><td>{a.correct}/{a.total}</td>
+                <td>{new Date(a.createdAt).toLocaleDateString('ar-DZ')}</td></tr>
+            ))}</tbody>
+          </table></div>
+        </>
+      )}
+    </>
+  );
+}
+
+function Library({ db, update, student, setNotice }) {
+  const [deptId, setDeptId] = useState('econ');
+  const [q, setQ] = useState('');
+  const [form, setForm] = useState({ title: '', author: '', year: '', publisher: '', language: 'العربية', description: '', link: '' });
+  const books = [...BOOKS_SEED, ...db.books].filter((b) => b.deptId === deptId && (!q || b.title.includes(q) || b.author.includes(q)));
+  const saveBook = (b) => {
+    update((d) => {
+      if (!d.saves.some((s) => s.studentId === (student?.id || 'guest') && s.itemId === b.id)) {
+        d.saves.push({ id: uid(), studentId: student?.id || 'guest', itemType: 'book', itemId: b.id, title: b.title });
+      }
+    });
+    setNotice('حُفظ الكتاب في مكتبتك الشخصية.');
+  };
+  return (
+    <>
+      <h1>المكتبة الجامعية SEGC</h1>
+      <div className="tabs">
+        {DEPARTMENTS.map((d) => (
+          <button key={d.id} className={`tab ${deptId === d.id ? 'active' : ''}`} onClick={() => setDeptId(d.id)}>
+            {d.icon} مكتبة {d.name}
+          </button>
+        ))}
+      </div>
+      <input placeholder="ابحث عن كتاب أو مؤلف…" value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="grid">
+        {books.map((b) => (
+          <div className="card" key={b.id}>
+            <h3>📖 {b.title}</h3>
+            <p className="muted">
+              المؤلف: {b.author}{b.year ? ` • ${b.year}` : ''}{b.publisher ? ` • ${b.publisher}` : ''}<br />
+              اللغة: {b.language || '—'} • {deptName(b.deptId)}<br />{b.description}
+            </p>
+            <div className="row">
+              <button className="btn secondary small" onClick={() => saveBook(b)}>حفظ في مكتبتي</button>
+              {b.link && <a className="btn ghost small" href={b.link} target="_blank" rel="noreferrer">رابط الوصول / التحميل</a>}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="notice">احترم حقوق النشر: لا تنشر إلا الكتب المفتوحة أو المرخصة أو التي تملك حق توزيعها. المراجع المدمجة تعرض العنوان والمؤلف فقط دون روابط تحميل.</div>
+      <div className="card">
+        <h3>إضافة كتاب أو مرجع</h3>
+        {['title', 'author', 'year', 'publisher', 'language', 'description', 'link'].map((k) => (
+          <React.Fragment key={k}>
+            <label>{{ title: 'اسم الكتاب', author: 'المؤلف', year: 'سنة النشر', publisher: 'دار النشر', language: 'اللغة', description: 'وصف الكتاب', link: 'رابط الوصول أو التحميل (اختياري)' }[k]}</label>
+            <input value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
+          </React.Fragment>
+        ))}
+        <button className="btn" onClick={() => {
+          if (!form.title || !form.author) { alert('أدخل اسم الكتاب والمؤلف على الأقل.'); return; }
+          update((d) => { d.books.push({ id: uid(), deptId, ...form }); });
+          setForm({ title: '', author: '', year: '', publisher: '', language: 'العربية', description: '', link: '' });
+          setNotice('أُضيف الكتاب إلى المكتبة.');
+        }}>إضافة الكتاب</button>
+      </div>
+    </>
+  );
+}
+
+function MyLibrary({ db, update, student, go }) {
+  const sid = student?.id || 'guest';
+  const saves = db.saves.filter((s) => s.studentId === sid);
+  const myPosts = student ? db.posts.filter((p) => p.authorId === student.id) : [];
+  const myFiles = student ? db.files.filter((f) => f.publisherId === student.id) : [];
+  const attempts = db.attempts.filter((a) => a.studentId === sid);
+  const avg = attempts.length ? (attempts.reduce((a, x) => a + x.score20, 0) / attempts.length).toFixed(2) : '—';
+  const best = attempts.length ? Math.max(...attempts.map((a) => a.score20)) : '—';
+  return (
+    <>
+      <h1>مكتبتي ولوحة تحكمي</h1>
+      {!student && <div className="notice">أنت تتصفح كزائر. أنشئ حساب طالب لحفظ كتبك وملفاتك ونتائجك ومتابعة تقدمك. <button className="btn small" onClick={() => go('account')}>إنشاء حساب</button></div>}
+      <div className="grid" style={{ marginBottom: 16 }}>
+        <div className="card stat"><b>{attempts.length}</b>اختباراً منجزاً</div>
+        <div className="card stat"><b>{avg}</b>المعدل من 20</div>
+        <div className="card stat"><b>{best}</b>أفضل نتيجة</div>
+        <div className="card stat"><b>{saves.length}</b>عنصراً محفوظاً</div>
+      </div>
+      <h2>المحفوظات (كتب، ملفات، منشورات)</h2>
+      <div className="grid">
+        {saves.map((s) => (
+          <div className="card" key={s.id}>
+            <span className="chip">{s.itemType === 'book' ? 'كتاب' : s.itemType === 'file' ? 'ملف' : 'منشور'}</span>
+            <h3>{s.title}</h3>
+            <button className="btn danger small" onClick={() => update((d) => { d.saves = d.saves.filter((x) => x.id !== s.id); })}>إزالة من مكتبتي</button>
+          </div>
+        ))}
+      </div>
+      {!saves.length && <p className="muted">لا محفوظات بعد. احفظ كتباً من المكتبة الجامعية وملفات من المقاييس.</p>}
+      <h2>ملفاتي المنشورة ({myFiles.length})</h2>
+      <FileList files={myFiles} db={db} update={update} student={student} />
+      <h2>منشوراتي ({myPosts.length})</h2>
+      <div className="grid">
+        {myPosts.map((p) => <div className="card" key={p.id}><span className="chip">{p.kind}</span><h3>{p.title}</h3><p className="muted">{p.body}</p></div>)}
+      </div>
+    </>
+  );
+}
+
+function AiAssistant({ db, update, modules, setNotice, embedded }) {
+  const [text, setText] = useState('');
+  const [term, setTerm] = useState('');
+  const [out, setOut] = useState('');
+  const [cards, setCards] = useState([]);
+  const [cardIdx, setCardIdx] = useState(0);
+  const [flipped, setFlipped] = useState(false);
+  const [genQcm, setGenQcm] = useState([]);
+  const [modId, setModId] = useState(modules[0]?.id || '');
+  const [busy, setBusy] = useState(false);
+  const settings = db.settings || {};
+
+  const runExternal = async (prompt, localFn) => {
+    if (settings.aiEndpoint && settings.aiKey) {
+      setBusy(true);
+      try { const r = await AI.externalAi(settings, prompt); if (r) { setOut(r); setBusy(false); return; } }
+      catch (e) { setOut(`تعذر الاتصال بخدمة الذكاء الاصطناعي الخارجية (${e.message}). هذه نتيجة المساعد المحلي:\n\n` + localFn()); setBusy(false); return; }
+      setBusy(false);
+    }
+    setOut(localFn());
+  };
+
+  return (
+    <>
+      {!embedded && <h1>مساعد الذكاء الاصطناعي</h1>}
+      <div className="card">
+        <p className="muted">
+          يلخّص المحاضرات، يشرح الدروس والمصطلحات، يحل التمارين خطوة بخطوة، ينشئ بطاقات مراجعة وأسئلة QCM من نصك.
+          يعمل محلياً على جهازك دون أي مفتاح؛ ويمكن ربط خدمة ذكاء اصطناعي خارجية من الإعدادات أسفل الصفحة.
+          عند تلخيص ملف، الصق نصه هنا (أو استخرج نص PDF والصقه) وستبنى الإجابة على محتواه دون اختلاق مراجع.
+        </p>
+        <label>نص المحاضرة / الدرس / التمرين</label>
+        <textarea rows={7} value={text} onChange={(e) => setText(e.target.value)} placeholder="الصق نص المحاضرة أو التمرين هنا…" />
+        <div className="row">
+          <button className="btn small" disabled={busy} onClick={() => runExternal(`لخّص هذا النص الجامعي في نقاط واضحة:\n${text}`, () => AI.summarize(text))}>تلخيص</button>
+          <button className="btn secondary small" onClick={() => setOut(AI.keyPoints(text))}>أهم المعلومات</button>
+          <button className="btn secondary small" disabled={busy} onClick={() => runExternal(`حل هذا التمرين خطوة بخطوة مع الشرح:\n${text}`, () => AI.solveExercise(text))}>حل تمرين خطوة بخطوة</button>
+          <button className="btn secondary small" onClick={() => { setCards(AI.flashcards(text)); setCardIdx(0); setFlipped(false); }}>بطاقات مراجعة</button>
+          <button className="btn secondary small" onClick={() => setGenQcm(AI.generateQcmFromText(text))}>إنشاء أسئلة QCM من النص</button>
+        </div>
+        <div style={{ height: 12 }} />
+        <label>شرح مصطلح</label>
+        <div className="row">
+          <input style={{ flex: 1, margin: 0 }} value={term} onChange={(e) => setTerm(e.target.value)} placeholder="مثال: التضخم، التسويق، الميزانية…" />
+          <button className="btn small" disabled={busy} onClick={() => runExternal(`اشرح مصطلح «${term}» لطالب جامعي جزائري مع مثال.`, () => AI.explainTerm(term))}>اشرح</button>
+        </div>
+        {busy && <p className="muted">جارٍ التفكير…</p>}
+        {out && <div className="card" style={{ marginTop: 14, background: 'var(--blue-soft)' }}><pre className="wrap">{out}</pre></div>}
+        {!!cards.length && (
+          <div style={{ marginTop: 14 }}>
+            <div className="card flashcard" onClick={() => setFlipped(!flipped)}>
+              {flipped ? <b>{cards[cardIdx].back}</b> : cards[cardIdx].front}
+            </div>
+            <div className="row" style={{ justifyContent: 'space-between', marginTop: 8 }}>
+              <button className="btn secondary small" disabled={cardIdx === 0} onClick={() => { setCardIdx(cardIdx - 1); setFlipped(false); }}>السابقة</button>
+              <span className="muted">بطاقة {cardIdx + 1} من {cards.length} — اضغط على البطاقة لقلبها</span>
+              <button className="btn secondary small" disabled={cardIdx >= cards.length - 1} onClick={() => { setCardIdx(cardIdx + 1); setFlipped(false); }}>التالية</button>
+            </div>
+          </div>
+        )}
+        {!!genQcm.length && (
+          <div style={{ marginTop: 14 }}>
+            <h3>أسئلة مولّدة من نصك ({genQcm.length})</h3>
+            {genQcm.map((q, i) => (
+              <div className="card" key={i} style={{ marginBottom: 8 }}>
+                <b>{i + 1}. {q.text}</b>
+                <ol>{q.options.map((o, oi) => <li key={oi} style={oi === q.correctIndex ? { color: 'var(--green)', fontWeight: 700 } : {}}>{o}</li>)}</ol>
+                <p className="muted">{q.explanation}</p>
+              </div>
+            ))}
+            <label>حفظ هذه الأسئلة في بنك مقياس</label>
+            <div className="row">
+              <select style={{ flex: 1, margin: 0 }} value={modId} onChange={(e) => setModId(e.target.value)}>
+                {modules.map((m) => <option key={m.id} value={m.id}>{m.name} ({m.level} {m.semester})</option>)}
+              </select>
+              <button className="btn small" onClick={() => {
+                update((d) => {
+                  genQcm.forEach((q) => d.customQuestions.push({ id: uid(), moduleId: modId, number: 'AI', ...q }));
+                });
+                setNotice('حُفظت الأسئلة المولّدة في بنك المقياس.');
+              }}>حفظ في بنك الأسئلة</button>
+            </div>
+          </div>
+        )}
+      </div>
+      <div className="card" style={{ marginTop: 14 }}>
+        <h3>ربط خدمة ذكاء اصطناعي خارجية (اختياري)</h3>
+        <p className="muted">اتركها فارغة ليعمل المساعد المحلي. عند الربط، استخدم وسيطاً خادمياً (server proxy) ولا تضع مفتاحاً سرياً في موقع عام — انظر README.</p>
+        <label>رابط الخدمة (OpenAI-compatible chat completions)</label>
+        <input value={settings.aiEndpoint || ''} placeholder="https://…/v1/chat/completions"
+          onChange={(e) => update((d) => { d.settings = { ...d.settings, aiEndpoint: e.target.value }; })} />
+        <label>المفتاح</label>
+        <input type="password" value={settings.aiKey || ''}
+          onChange={(e) => update((d) => { d.settings = { ...d.settings, aiKey: e.target.value }; })} />
+        <label>النموذج</label>
+        <input value={settings.aiModel || ''} placeholder="gpt-4o-mini"
+          onChange={(e) => update((d) => { d.settings = { ...d.settings, aiModel: e.target.value }; })} />
+      </div>
+    </>
+  );
+}
+
+function Community({ db, update, student, modules, universities, specialtiesOf, go, setNotice }) {
+  const [kind, setKind] = useState('نقاش');
+  const [title, setTitle] = useState('');
+  const [body, setBody] = useState('');
+  const [modId, setModId] = useState('');
+  const [commentText, setCommentText] = useState({});
+  const mod = modules.find((m) => m.id === modId);
+  const publish = () => {
+    if (!student) { alert('أنشئ حساب طالب أو سجّل الدخول للنشر في المجتمع.'); go('account'); return; }
+    if (!title.trim() || !body.trim()) { alert('أدخل عنوان المنشور ومحتواه.'); return; }
+    const post = {
+      id: uid(), kind, title, body, author: student.name, authorId: student.id,
+      university: student.university, deptId: mod?.deptId || student.deptId,
+      specialty: mod?.specialty || student.specialty, level: mod?.level || student.level,
+      semester: mod?.semester || '', moduleId: mod?.id || '', moduleName: mod?.name || '',
+      createdAt: new Date().toISOString(),
+    };
+    update((d) => { d.posts.unshift(post); });
+    if (supabaseMode) {
+      supabase.from('posts').insert({
+        author_id: student.id, kind, title, body, university: post.university,
+        dept_id: post.deptId, specialty: post.specialty, level: post.level,
+        semester: post.semester, module_id: post.moduleId, module_name: post.moduleName,
+      }).then(() => {});
+    }
+    setTitle(''); setBody('');
+    setNotice('نُشر منشورك مباشرة في المجتمع الطلابي.');
+  };
+  const toggleLike = (postId) => update((d) => {
+    const sid = student?.id || 'guest';
+    const i = d.likes.findIndex((l) => l.postId === postId && l.studentId === sid);
+    if (i >= 0) d.likes.splice(i, 1); else d.likes.push({ id: uid(), postId, studentId: sid });
+  });
+  return (
+    <>
+      <h1>المجتمع الطلابي</h1>
+      <div className="card">
+        <h3>انشر محتوى</h3>
+        <label>نوع المنشور</label>
+        <select value={kind} onChange={(e) => setKind(e.target.value)}>
+          {['محاضرة', 'ملخص', 'امتحان سابق', 'حل', 'تمرين', 'سؤال', 'نقاش', 'نصيحة دراسية'].map((k) => <option key={k}>{k}</option>)}
+        </select>
+        <label>المقياس المرتبط (اختياري)</label>
+        <select value={modId} onChange={(e) => setModId(e.target.value)}>
+          <option value="">دون مقياس محدد</option>
+          {modules.slice(0, 400).map((m) => <option key={m.id} value={m.id}>{m.name} ({m.level} {m.semester})</option>)}
+        </select>
+        <label>العنوان</label>
+        <input value={title} onChange={(e) => setTitle(e.target.value)} />
+        <label>المحتوى</label>
+        <textarea rows={4} value={body} onChange={(e) => setBody(e.target.value)} />
+        <button className="btn" onClick={publish}>نشر مباشرة</button>
+        <p className="muted">يُنشر المحتوى مباشرة دون موافقة مسبقة، مع نظام بلاغات وحذف للمحتوى المخالف من الإدارة.</p>
+      </div>
+      <div style={{ height: 14 }} />
+      {db.posts.map((p) => {
+        const likes = db.likes.filter((l) => l.postId === p.id).length;
+        const comments = db.comments.filter((c) => c.postId === p.id);
+        return (
+          <div className="card" key={p.id} style={{ marginBottom: 12 }}>
+            <div className="row">
+              <span className="avatar">{(p.author || '؟').slice(0, 1)}</span>
+              <div><b>{p.author}</b><div className="muted">{p.university} • {deptName(p.deptId)} • {p.specialty} • {p.level} {p.semester}</div></div>
+              <span className="chip">{p.kind}</span>
+              {p.moduleName && <span className="chip amber">{p.moduleName}</span>}
+            </div>
+            <h3>{p.title}</h3>
+            <p style={{ lineHeight: 1.9 }}>{p.body}</p>
+            <p className="muted">{new Date(p.createdAt).toLocaleString('ar-DZ')}</p>
+            <div className="row">
+              <button className="btn secondary small" onClick={() => toggleLike(p.id)}>❤️ إعجاب ({likes})</button>
+              <button className="btn ghost small" onClick={() => update((d) => {
+                if (!d.saves.some((s) => s.studentId === (student?.id || 'guest') && s.itemId === p.id)) {
+                  d.saves.push({ id: uid(), studentId: student?.id || 'guest', itemType: 'post', itemId: p.id, title: p.title });
+                }
+              })}>🔖 حفظ</button>
+              <button className="btn ghost small" onClick={() => {
+                const url = window.location.href;
+                if (navigator.share) navigator.share({ title: p.title, text: p.body, url }).catch(() => {});
+                else { navigator.clipboard?.writeText(`${p.title}\n${p.body}\n${url}`); setNotice('نُسخ المنشور للمشاركة.'); }
+              }}>مشاركة</button>
+              <button className="btn ghost small" onClick={() => {
+                update((d) => { d.reports.push({ id: uid(), postId: p.id, title: p.title, by: student?.name || 'زائر', createdAt: new Date().toISOString(), status: 'جديد' }); });
+                setNotice('أُرسل البلاغ إلى الإدارة للمراجعة.');
+              }}>🚩 إبلاغ</button>
+            </div>
+            <div style={{ marginTop: 10 }}>
+              {comments.map((c) => <p key={c.id} className="muted"><b>{c.author}:</b> {c.body}</p>)}
+              <div className="row">
+                <input style={{ flex: 1, margin: 0 }} placeholder="اكتب تعليقاً…"
+                  value={commentText[p.id] || ''} onChange={(e) => setCommentText({ ...commentText, [p.id]: e.target.value })} />
+                <button className="btn small" onClick={() => {
+                  if (!commentText[p.id]?.trim()) return;
+                  update((d) => {
+                    d.comments.push({ id: uid(), postId: p.id, author: student?.name || 'زائر', authorId: student?.id || '', body: commentText[p.id], createdAt: new Date().toISOString() });
+                  });
+                  setCommentText({ ...commentText, [p.id]: '' });
+                }}>تعليق</button>
+              </div>
+            </div>
+          </div>
+        );
+      })}
+      {!db.posts.length && <div className="notice">لا منشورات بعد. كن أول من يشارك ملخصاً أو سؤالاً أو نصيحة دراسية.</div>}
+    </>
+  );
+}
+
+function Account({ db, update, student, universities, specialtiesOf, setNotice, go }) {
+  const [mode, setMode] = useState(student ? 'profile' : 'register');
+  const [form, setForm] = useState({
+    name: student?.name || '', email: '', password: '',
+    university: student?.university || universities[0], level: student?.level || '1L',
+    deptId: student?.deptId || 'econ', specialty: student?.specialty || 'جذع مشترك',
+  });
+  const [oldPass, setOldPass] = useState('');
+  const [newPass, setNewPass] = useState('');
+  const [err, setErr] = useState('');
+  const set = (k, v) => setForm({ ...form, [k]: v });
+
+  const submit = async () => {
+    setErr('');
+    try {
+      if (mode === 'register') {
+        if (!form.name || !form.email || form.password.length < 6) throw new Error('أدخل الاسم والبريد وكلمة مرور من 6 أحرف على الأقل.');
+        if (supabaseMode) {
+          await supabaseRegister(form);
+          setNotice('أُنشئ حسابك. تحقق من بريدك لتأكيد الحساب إن طُلب، ثم سجّل الدخول.');
+          setMode('login');
+        } else {
+          const next = { ...db };
+          await localRegister(next, form);
+          saveDb(next); update(() => {}); setDbSafe(next);
+          setNotice('مرحباً بك في SEGC! أُنشئ حسابك وضُبطت مقاييسك على جامعتك ومستواك وتخصصك.');
+          go('home');
+        }
+      } else {
+        if (supabaseMode) {
+          const user = await supabaseLogin(form.email, form.password);
+          const profile = await supabaseProfile(user.id);
+          if (profile) update((d) => {
+            const s = { id: profile.id, name: profile.name, email: profile.email, university: profile.university, level: profile.level, deptId: profile.dept_id, specialty: profile.specialty, role: profile.role, active: profile.active, avatar: profile.avatar || '' };
+            d.students = [...d.students.filter((x) => x.id !== s.id), s];
+            d.session = { studentId: s.id };
+          });
+        } else {
+          const next = { ...db };
+          await localLogin(next, form.email, form.password);
+          saveDb(next); setDbSafe(next);
+        }
+        setNotice('تم تسجيل الدخول. مرحباً بعودتك!');
+        go('home');
+      }
+    } catch (e) { setErr(e.message || 'حدث خطأ. حاول مجدداً.'); }
+  };
+  // localRegister/localLogin mutate a copy; push it into React state via update
+  const setDbSafe = (next) => update((d) => { Object.assign(d, next); });
+
+  if (student && mode === 'profile') {
+    const attempts = db.attempts.filter((a) => a.studentId === student.id);
+    const avg = attempts.length ? (attempts.reduce((a, x) => a + x.score20, 0) / attempts.length).toFixed(2) : '—';
+    return (
+      <>
+        <h1>حسابي</h1>
+        <div className="card">
+          <div className="row">
+            <span className="avatar" style={{ width: 64, height: 64, fontSize: 26 }}>{(student.name || '؟').slice(0, 1)}</span>
+            <div><h3 style={{ margin: 0 }}>{student.name}</h3>
+              <p className="muted">{student.email}<br />{student.university} • {levelName(student.level)} • {deptName(student.deptId)} • {student.specialty}</p></div>
+          </div>
+          <div className="grid" style={{ marginTop: 12 }}>
+            <div className="card stat"><b>{attempts.length}</b>اختباراً</div>
+            <div className="card stat"><b>{avg}</b>المعدل /20</div>
+            <div className="card stat"><b>{db.files.filter((f) => f.publisherId === student.id).length}</b>ملفاً منشوراً</div>
+            <div className="card stat"><b>{db.posts.filter((p) => p.authorId === student.id).length}</b>منشوراً</div>
+          </div>
+        </div>
+        <div className="card" style={{ marginTop: 14 }}>
+          <h3>تعديل الملف الدراسي</h3>
+          <label>الاسم</label>
+          <input value={form.name} onChange={(e) => set('name', e.target.value)} />
+          <label>الجامعة</label>
+          <select value={form.university} onChange={(e) => set('university', e.target.value)}>
+            {universities.map((u) => <option key={u}>{u}</option>)}
+          </select>
+          <label>المستوى</label>
+          <select value={form.level} onChange={(e) => set('level', e.target.value)}>
+            {LEVELS.map((l) => <option key={l.id} value={l.id}>{l.id} — {l.name}</option>)}
+          </select>
+          <label>القسم</label>
+          <select value={form.deptId} onChange={(e) => { set('deptId', e.target.value); setForm((f) => ({ ...f, deptId: e.target.value, specialty: 'جذع مشترك' })); }}>
+            {DEPARTMENTS.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+          </select>
+          <label>التخصص</label>
+          <select value={form.specialty} onChange={(e) => set('specialty', e.target.value)}>
+            {specialtiesOf(form.deptId).map((s) => <option key={s}>{s}</option>)}
+          </select>
+          <button className="btn" onClick={async () => {
+            update((d) => {
+              const s = d.students.find((x) => x.id === student.id);
+              Object.assign(s, { name: form.name, university: form.university, level: form.level, deptId: form.deptId, specialty: form.specialty });
+            });
+            if (supabaseMode) {
+              await supabase.from('profiles').update({
+                name: form.name, university: form.university, level: form.level, dept_id: form.deptId, specialty: form.specialty,
+              }).eq('id', student.id);
+            }
+            setNotice('حُفظ ملفك الدراسي.');
+          }}>حفظ الملف</button>
+        </div>
+        <div className="card" style={{ marginTop: 14 }}>
+          <h3>تغيير كلمة المرور</h3>
+          {err && <div className="error">{err}</div>}
+          {!supabaseMode && <><label>كلمة المرور الحالية</label>
+            <input type="password" value={oldPass} onChange={(e) => setOldPass(e.target.value)} /></>}
+          <label>كلمة المرور الجديدة</label>
+          <input type="password" value={newPass} onChange={(e) => setNewPass(e.target.value)} />
+          <button className="btn secondary" onClick={async () => {
+            setErr('');
+            try {
+              if (newPass.length < 6) throw new Error('كلمة المرور الجديدة يجب أن تكون 6 أحرف على الأقل.');
+              if (supabaseMode) {
+                const { error } = await supabase.auth.updateUser({ password: newPass });
+                if (error) throw error;
+              } else {
+                const next = { ...db };
+                const s = next.students.find((x) => x.id === student.id);
+                await localChangePassword(next, s, oldPass, newPass);
+                saveDb(next); setDbSafe(next);
+              }
+              setOldPass(''); setNewPass('');
+              setNotice('غُيّرت كلمة المرور بنجاح.');
+            } catch (e) { setErr(e.message); }
+          }}>تغيير كلمة المرور</button>
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <h1>{mode === 'register' ? 'إنشاء حساب طالب' : 'تسجيل الدخول'}</h1>
+      <div className="notice">
+        حسابك هنا هو حساب <b>SEGC</b> الخاص بالمنصة فقط — لا تحتاج إلى تسجيل الدخول إلى Muse AI أو أي منصة أخرى.
+        {supabaseMode ? ' الحسابات محفوظة سحابياً عبر Supabase.' : ' الوضع الحالي محلي: الحساب محفوظ على هذا الجهاز حتى يتم ربط Supabase (انظر README).'}
+      </div>
+      <div className="tabs">
+        <button className={`tab ${mode === 'register' ? 'active' : ''}`} onClick={() => setMode('register')}>إنشاء حساب</button>
+        <button className={`tab ${mode === 'login' ? 'active' : ''}`} onClick={() => setMode('login')}>تسجيل الدخول</button>
+      </div>
+      <div className="card">
+        {err && <div className="error">{err}</div>}
+        {mode === 'register' && <><label>الاسم الكامل</label>
+          <input value={form.name} onChange={(e) => set('name', e.target.value)} /></>}
+        <label>البريد الإلكتروني</label>
+        <input type="email" value={form.email} onChange={(e) => set('email', e.target.value)} />
+        <label>كلمة المرور</label>
+        <input type="password" value={form.password} onChange={(e) => set('password', e.target.value)} />
+        {mode === 'register' && (
+          <>
+            <label>الجامعة</label>
+            <select value={form.university} onChange={(e) => set('university', e.target.value)}>
+              {universities.map((u) => <option key={u}>{u}</option>)}
+            </select>
+            <label>المستوى الدراسي</label>
+            <select value={form.level} onChange={(e) => set('level', e.target.value)}>
+              {LEVELS.map((l) => <option key={l.id} value={l.id}>{l.id} — {l.name}</option>)}
+            </select>
+            <label>القسم</label>
+            <select value={form.deptId} onChange={(e) => setForm((f) => ({ ...f, deptId: e.target.value, specialty: 'جذع مشترك' }))}>
+              {DEPARTMENTS.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+            </select>
+            <label>التخصص</label>
+            <select value={form.specialty} onChange={(e) => set('specialty', e.target.value)}>
+              {specialtiesOf(form.deptId).map((s) => <option key={s}>{s}</option>)}
+            </select>
+          </>
+        )}
+        <button className="btn" style={{ width: '100%' }} onClick={submit}>
+          {mode === 'register' ? 'إنشاء الحساب' : 'تسجيل الدخول'}
+        </button>
+        <div style={{ height: 10 }} />
+        {supabaseMode ? (
+          <button className="btn ghost" style={{ width: '100%' }} onClick={async () => {
+            try { await supabaseGoogleLogin(); } catch (e) { setErr(e.message); }
+          }}>🔐 المتابعة بواسطة Google</button>
+        ) : (
+          <>
+            <button className="btn ghost" style={{ width: '100%' }} disabled>🔐 المتابعة بواسطة Google</button>
+            <p className="muted">تسجيل الدخول بواسطة Google يتفعّل بعد ربط Supabase وتفعيل Google OAuth (الخطوات في README). لن نضع زراً شكلياً لا يعمل.</p>
+          </>
+        )}
+        {mode === 'login' && (
+          <p className="muted">
+            نسيت كلمة المرور؟ {supabaseMode
+              ? <button className="btn ghost small" onClick={async () => {
+                  if (!form.email) { setErr('أدخل بريدك أولاً.'); return; }
+                  const { error } = await supabase.auth.resetPasswordForEmail(form.email, { redirectTo: window.location.origin });
+                  if (error) setErr(error.message); else setNotice('أُرسل رابط استرجاع كلمة المرور إلى بريدك.');
+                }}>إرسال رابط الاسترجاع</button>
+              : 'في الوضع المحلي لا يمكن الاسترجاع بالبريد؛ اطلب من الإدارة إعادة تعيين حسابك، أو فعّل Supabase لاسترجاع حقيقي بالبريد.'}
+          </p>
+        )}
+      </div>
+    </>
+  );
+}
+
+function Admin({ db, update, student, modules, universities, specialtiesOf, questionsOf, setNotice }) {
+  const [tab, setTab] = useState('overview');
+  const [uniName, setUniName] = useState('');
+  const [specForm, setSpecForm] = useState({ deptId: 'econ', name: '' });
+  const [modForm, setModForm] = useState({ name: '', level: '1L', semester: 'S1', deptId: 'econ', specialty: 'جذع مشترك', type: 'أساسي' });
+  const [lessonForm, setLessonForm] = useState({ moduleId: modules[0]?.id || '', title: '', summary: '' });
+  const [qForm, setQForm] = useState({ moduleId: modules[0]?.id || '', text: '', options: ['', '', '', ''], correctIndex: 0, explanation: '', chapter: '', difficulty: 'متوسط' });
+  const [importModId, setImportModId] = useState(modules[0]?.id || '');
+  const importRef = useRef(null);
+
+  if (supabaseMode && student?.role !== 'admin') {
+    return <div className="notice">لوحة الإدارة متاحة للمديرين فقط في الوضع السحابي. اجعل دور حسابك admin من جدول profiles في Supabase (انظر README).</div>;
+  }
+
+  const importQuestions = async () => {
+    const file = importRef.current?.files?.[0];
+    if (!file) { alert('اختر ملف Excel أو CSV أولاً.'); return; }
+    let rows = [];
+    if (/\.csv$/i.test(file.name)) {
+      const text = await file.text();
+      rows = text.split(/\r?\n/).filter(Boolean).map((line) => line.split(/[,;\t]/).map((c) => c.trim().replace(/^"|"$/g, '')));
+    } else {
+      rows = await readXlsxFile(file);
+    }
+    // Expected columns: question, option1..option4, correct (1-4), explanation, chapter, difficulty
+    const data = rows.filter((r) => r[0] && !/^(question|السؤال)$/i.test(String(r[0]).trim()));
+    let added = 0;
+    update((d) => {
+      data.forEach((r) => {
+        const options = [r[1], r[2], r[3], r[4]].map((x) => String(x ?? ''));
+        if (!r[0] || options.some((o) => !o)) return;
+        const correct = Math.min(4, Math.max(1, parseInt(r[5], 10) || 1)) - 1;
+        d.customQuestions.push({
+          id: uid(), moduleId: importModId, number: 'IMP', text: String(r[0]), options,
+          correctIndex: correct, explanation: String(r[6] || ''), chapter: String(r[7] || 'مستورد'),
+          difficulty: ['سهل', 'متوسط', 'صعب'].includes(r[8]) ? r[8] : 'متوسط',
+        });
+        added++;
+      });
+    });
+    setNotice(`استُوردت ${added} أسئلة بنجاح إلى بنك المقياس المختار.`);
+  };
+
+  const tabs = [
+    ['overview', 'نظرة عامة'], ['students', 'الطلبة'], ['catalog', 'الجامعات والتخصصات والمقاييس'],
+    ['lessons', 'الدروس'], ['questions', 'الأسئلة والاستيراد'], ['content', 'الكتب والملفات والمنشورات والبلاغات'],
+  ];
+  return (
+    <>
+      <h1>لوحة تحكم الإدارة</h1>
+      <div className="notice">
+        {supabaseMode
+          ? 'الوضع السحابي (Supabase): الحسابات والنتائج والمنشورات والملفات تُحفظ سحابياً.'
+          : 'الوضع المحلي: كل البيانات على هذا الجهاز فقط. اربط Supabase (README) ليشارك جميع الطلبة نفس قاعدة البيانات.'}
+      </div>
+      <div className="tabs">
+        {tabs.map(([id, label]) => <button key={id} className={`tab ${tab === id ? 'active' : ''}`} onClick={() => setTab(id)}>{label}</button>)}
+      </div>
+
+      {tab === 'overview' && (
+        <div className="grid">
+          <div className="card stat"><b>{db.students.length}</b>طالباً مسجلاً</div>
+          <div className="card stat"><b>{modules.length}</b>مقياساً</div>
+          <div className="card stat"><b>{modules.length * 50 + db.customQuestions.length}</b>سؤالاً تقريباً</div>
+          <div className="card stat"><b>{db.attempts.length}</b>اختباراً منجزاً</div>
+          <div className="card stat"><b>{db.posts.length}</b>منشوراً</div>
+          <div className="card stat"><b>{db.files.length}</b>ملفاً</div>
+          <div className="card stat"><b>{BOOKS_SEED.length + db.books.length}</b>كتاباً ومرجعاً</div>
+          <div className="card stat"><b>{db.reports.filter((r) => r.status === 'جديد').length}</b>بلاغاً جديداً</div>
+        </div>
+      )}
+
+      {tab === 'students' && (
+        <div className="card"><table>
+          <thead><tr><th>الطالب</th><th>البريد</th><th>المستوى والتخصص</th><th>الاختبارات</th><th>المعدل</th><th>الحالة</th><th>إجراءات</th></tr></thead>
+          <tbody>
+            {db.students.map((s) => {
+              const at = db.attempts.filter((a) => a.studentId === s.id);
+              const avg = at.length ? (at.reduce((a, x) => a + x.score20, 0) / at.length).toFixed(2) : '—';
+              return (
+                <tr key={s.id}>
+                  <td>{s.name}</td><td>{s.email}</td><td>{s.level} • {s.specialty}</td>
+                  <td>{at.length}</td><td>{avg}</td><td>{s.active ? 'مفعّل' : 'موقوف'}</td>
+                  <td><div className="row">
+                    <button className="btn secondary small" onClick={() => update((d) => {
+                      const x = d.students.find((y) => y.id === s.id); x.active = !x.active;
+                    })}>{s.active ? 'إيقاف' : 'تفعيل'}</button>
+                    <button className="btn danger small" onClick={() => {
+                      if (!confirm(`حذف حساب ${s.name} نهائياً؟`)) return;
+                      update((d) => { d.students = d.students.filter((y) => y.id !== s.id); });
+                    }}>حذف</button>
+                  </div></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>{!db.students.length && <p className="muted">لا طلبة مسجلين بعد على هذا الجهاز.</p>}</div>
+      )}
+
+      {tab === 'catalog' && (
+        <>
+          <div className="card">
+            <h3>إضافة جامعة</h3>
+            <div className="row">
+              <input style={{ flex: 1, margin: 0 }} value={uniName} onChange={(e) => setUniName(e.target.value)} placeholder="اسم الجامعة والكلية" />
+              <button className="btn small" onClick={() => {
+                if (!uniName.trim()) return;
+                update((d) => { d.customUniversities.push(uniName.trim()); });
+                setUniName(''); setNotice('أُضيفت الجامعة. اضبط برنامجها بإضافة مقاييسها أدناه.');
+              }}>إضافة جامعة</button>
+            </div>
+            <p className="muted">الجامعات الحالية: {universities.join(' • ')}</p>
+          </div>
+          <div className="card" style={{ marginTop: 12 }}>
+            <h3>إضافة تخصص</h3>
+            <label>القسم</label>
+            <select value={specForm.deptId} onChange={(e) => setSpecForm({ ...specForm, deptId: e.target.value })}>
+              {DEPARTMENTS.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+            </select>
+            <label>اسم التخصص</label>
+            <input value={specForm.name} onChange={(e) => setSpecForm({ ...specForm, name: e.target.value })} />
+            <button className="btn small" onClick={() => {
+              if (!specForm.name.trim()) return;
+              update((d) => { d.customSpecialties.push({ id: uid(), ...specForm }); });
+              setSpecForm({ ...specForm, name: '' }); setNotice('أُضيف التخصص.');
+            }}>إضافة تخصص</button>
+          </div>
+          <div className="card" style={{ marginTop: 12 }}>
+            <h3>إضافة مقياس</h3>
+            <label>اسم المقياس</label>
+            <input value={modForm.name} onChange={(e) => setModForm({ ...modForm, name: e.target.value })} />
+            <div className="filters">
+              <select value={modForm.level} onChange={(e) => setModForm({ ...modForm, level: e.target.value })}>
+                {LEVELS.map((l) => <option key={l.id} value={l.id}>{l.id}</option>)}
+              </select>
+              <select value={modForm.semester} onChange={(e) => setModForm({ ...modForm, semester: e.target.value })}>
+                {['S1', 'S2', 'S3', 'S4', 'S5', 'S6'].map((s) => <option key={s}>{s}</option>)}
+              </select>
+              <select value={modForm.deptId} onChange={(e) => setModForm({ ...modForm, deptId: e.target.value, specialty: 'جذع مشترك' })}>
+                {DEPARTMENTS.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+              </select>
+              <select value={modForm.specialty} onChange={(e) => setModForm({ ...modForm, specialty: e.target.value })}>
+                {specialtiesOf(modForm.deptId).map((s) => <option key={s}>{s}</option>)}
+              </select>
+              <select value={modForm.type} onChange={(e) => setModForm({ ...modForm, type: e.target.value })}>
+                {['أساسي', 'تخصصي', 'أفقي', 'منهجي', 'اختياري'].map((s) => <option key={s}>{s}</option>)}
+              </select>
+            </div>
+            <button className="btn small" onClick={() => {
+              if (!modForm.name.trim()) return;
+              update((d) => { d.customModules.push({ id: uid(), university: universities[0], ...modForm }); });
+              setModForm({ ...modForm, name: '' });
+              setNotice('أُضيف المقياس مع بنك أسئلة مولّد من 50 سؤالاً.');
+            }}>إضافة مقياس</button>
+          </div>
+          <div className="card" style={{ marginTop: 12 }}>
+            <h3>حذف مقياس من الكتالوج</h3>
+            <p className="muted">يعرض أول 30 مقياساً؛ لحذف مقياس آخر ابحث عنه في صفحة المقاييس ودوّن اسمه ثم احذفه من قاعدة البيانات.</p>
+            <table><tbody>
+              {modules.slice(0, 30).map((m) => (
+                <tr key={m.id}><td>{m.name} ({m.level} {m.semester} • {m.specialty})</td>
+                  <td><button className="btn danger small" onClick={() => {
+                    if (!confirm(`حذف مقياس ${m.name}؟`)) return;
+                    update((d) => {
+                      if (m.seeded) d.deletedModuleIds.push(m.id);
+                      else d.customModules = d.customModules.filter((x) => x.id !== m.id);
+                    });
+                  }}>حذف</button></td></tr>
+              ))}
+            </tbody></table>
+          </div>
+        </>
+      )}
+
+      {tab === 'lessons' && (
+        <div className="card">
+          <h3>إضافة درس إلى مقياس</h3>
+          <label>المقياس</label>
+          <select value={lessonForm.moduleId} onChange={(e) => setLessonForm({ ...lessonForm, moduleId: e.target.value })}>
+            {modules.map((m) => <option key={m.id} value={m.id}>{m.name} ({m.level} {m.semester})</option>)}
+          </select>
+          <label>عنوان الدرس</label>
+          <input value={lessonForm.title} onChange={(e) => setLessonForm({ ...lessonForm, title: e.target.value })} />
+          <label>محتوى الدرس / ملخصه</label>
+          <textarea rows={5} value={lessonForm.summary} onChange={(e) => setLessonForm({ ...lessonForm, summary: e.target.value })} />
+          <button className="btn small" onClick={() => {
+            if (!lessonForm.title.trim()) return;
+            update((d) => { d.customLessons.push({ id: uid(), concepts: [], ...lessonForm }); });
+            setLessonForm({ ...lessonForm, title: '', summary: '' });
+            setNotice('أُضيف الدرس إلى المقياس.');
+          }}>إضافة درس</button>
+          <h3>الدروس المضافة يدوياً ({db.customLessons.length})</h3>
+          {db.customLessons.map((l) => (
+            <div className="row" key={l.id} style={{ justifyContent: 'space-between' }}>
+              <span>{l.title}</span>
+              <button className="btn danger small" onClick={() => update((d) => { d.customLessons = d.customLessons.filter((x) => x.id !== l.id); })}>حذف</button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {tab === 'questions' && (
+        <>
+          <div className="card">
+            <h3>إضافة سؤال يدوياً</h3>
+            <label>المقياس</label>
+            <select value={qForm.moduleId} onChange={(e) => setQForm({ ...qForm, moduleId: e.target.value })}>
+              {modules.map((m) => <option key={m.id} value={m.id}>{m.name} ({m.level} {m.semester})</option>)}
+            </select>
+            <label>السؤال</label>
+            <input value={qForm.text} onChange={(e) => setQForm({ ...qForm, text: e.target.value })} />
+            {qForm.options.map((o, i) => (
+              <React.Fragment key={i}>
+                <label>الخيار {i + 1}{qForm.correctIndex === i ? ' (الصحيح)' : ''}</label>
+                <div className="row">
+                  <input style={{ flex: 1, margin: 0 }} value={o}
+                    onChange={(e) => { const options = [...qForm.options]; options[i] = e.target.value; setQForm({ ...qForm, options }); }} />
+                  <button className="btn secondary small" onClick={() => setQForm({ ...qForm, correctIndex: i })}>هذا هو الصحيح</button>
+                </div>
+              </React.Fragment>
+            ))}
+            <label>شرح الإجابة</label>
+            <input value={qForm.explanation} onChange={(e) => setQForm({ ...qForm, explanation: e.target.value })} />
+            <label>الفصل / الدرس</label>
+            <input value={qForm.chapter} onChange={(e) => setQForm({ ...qForm, chapter: e.target.value })} />
+            <label>الصعوبة</label>
+            <select value={qForm.difficulty} onChange={(e) => setQForm({ ...qForm, difficulty: e.target.value })}>
+              <option>سهل</option><option>متوسط</option><option>صعب</option>
+            </select>
+            <button className="btn small" onClick={() => {
+              if (!qForm.text.trim() || qForm.options.some((o) => !o.trim())) { alert('أدخل السؤال والخيارات الأربعة.'); return; }
+              update((d) => { d.customQuestions.push({ id: uid(), number: 'يدوي', ...qForm }); });
+              setQForm({ ...qForm, text: '', options: ['', '', '', ''], explanation: '' });
+              setNotice('أُضيف السؤال إلى بنك المقياس.');
+            }}>إضافة سؤال</button>
+          </div>
+          <div className="card" style={{ marginTop: 12 }}>
+            <h3>استيراد الأسئلة من Excel / CSV</h3>
+            <p className="muted">
+              الأعمدة بالترتيب: السؤال، الخيار 1، الخيار 2، الخيار 3، الخيار 4، رقم الإجابة الصحيحة (1-4)، الشرح، الفصل، الصعوبة (سهل/متوسط/صعب).
+              يمكن توسيع بنك كل مقياس إلى مئات وآلاف الأسئلة بهذه الطريقة.
+            </p>
+            <label>المقياس المستهدف</label>
+            <select value={importModId} onChange={(e) => setImportModId(e.target.value)}>
+              {modules.map((m) => <option key={m.id} value={m.id}>{m.name} ({m.level} {m.semester})</option>)}
+            </select>
+            <input type="file" ref={importRef} accept=".xlsx,.csv" />
+            <button className="btn small" onClick={importQuestions}>استيراد الأسئلة</button>
+            <p className="muted">الأسئلة المضافة يدوياً أو بالاستيراد: {db.customQuestions.length}</p>
+            {db.customQuestions.slice(-10).reverse().map((q) => (
+              <div className="row" key={q.id} style={{ justifyContent: 'space-between' }}>
+                <span>{q.text}</span>
+                <button className="btn danger small" onClick={() => update((d) => { d.customQuestions = d.customQuestions.filter((x) => x.id !== q.id); })}>حذف</button>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      {tab === 'content' && (
+        <>
+          <div className="card">
+            <h3>البلاغات ({db.reports.length})</h3>
+            {db.reports.map((r) => (
+              <div className="row" key={r.id} style={{ justifyContent: 'space-between' }}>
+                <span>🚩 {r.title} — بلّغ عنه {r.by} ({r.status})</span>
+                <span className="row">
+                  <button className="btn secondary small" onClick={() => update((d) => {
+                    const x = d.reports.find((y) => y.id === r.id); x.status = 'تمت المراجعة';
+                  })}>تمت المراجعة</button>
+                  <button className="btn danger small" onClick={() => update((d) => {
+                    d.posts = d.posts.filter((p) => p.id !== r.postId);
+                    d.reports = d.reports.filter((y) => y.id !== r.id);
+                  })}>حذف المنشور</button>
+                </span>
+              </div>
+            ))}
+            {!db.reports.length && <p className="muted">لا بلاغات.</p>}
+          </div>
+          <div className="card" style={{ marginTop: 12 }}>
+            <h3>المنشورات ({db.posts.length})</h3>
+            {db.posts.map((p) => (
+              <div className="row" key={p.id} style={{ justifyContent: 'space-between' }}>
+                <span>{p.title} — {p.author}</span>
+                <button className="btn danger small" onClick={() => update((d) => { d.posts = d.posts.filter((x) => x.id !== p.id); })}>حذف</button>
+              </div>
+            ))}
+          </div>
+          <div className="card" style={{ marginTop: 12 }}>
+            <h3>الملفات ({db.files.length})</h3>
+            {db.files.map((f) => (
+              <div className="row" key={f.id} style={{ justifyContent: 'space-between' }}>
+                <span>{f.title} — {f.publisher}</span>
+                <button className="btn danger small" onClick={() => update((d) => { d.files = d.files.filter((x) => x.id !== f.id); })}>حذف</button>
+              </div>
+            ))}
+          </div>
+          <div className="card" style={{ marginTop: 12 }}>
+            <h3>الكتب المضافة ({db.books.length})</h3>
+            {db.books.map((b) => (
+              <div className="row" key={b.id} style={{ justifyContent: 'space-between' }}>
+                <span>{b.title} — {b.author}</span>
+                <button className="btn danger small" onClick={() => update((d) => { d.books = d.books.filter((x) => x.id !== b.id); })}>حذف</button>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </>
+  );
+}

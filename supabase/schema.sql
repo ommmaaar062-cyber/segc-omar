@@ -349,3 +349,35 @@ grant select on public.profiles, public.shared_items, public.shared_likes, publi
 grant usage, select on all sequences in schema public to anon, authenticated;
 alter default privileges in schema public grant select, insert, update, delete on tables to authenticated;
 alter default privileges in schema public grant usage, select on sequences to anon, authenticated;
+
+-- ============ Auto-create profile for every auth user + backfill ============
+create or replace function public.handle_new_user()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.profiles (id, username, name, email, university, level, dept_id, specialty, role, active)
+  values (
+    new.id,
+    coalesce(nullif(new.raw_user_meta_data->>'username',''), split_part(new.email,'@',1)),
+    coalesce(nullif(new.raw_user_meta_data->>'name',''), split_part(new.email,'@',1)),
+    coalesce(new.email,''),
+    coalesce(nullif(new.raw_user_meta_data->>'university',''), 'general'),
+    coalesce(nullif(new.raw_user_meta_data->>'level',''), '1L'),
+    coalesce(nullif(new.raw_user_meta_data->>'dept_id',''), 'economics'),
+    coalesce(nullif(new.raw_user_meta_data->>'specialty',''), 'جذع مشترك'),
+    'student', true
+  )
+  on conflict (id) do nothing;
+  return new;
+end $$;
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+insert into public.profiles (id, username, name, email, university, level, dept_id, specialty, role, active)
+select u.id,
+  coalesce(nullif(u.raw_user_meta_data->>'username',''), split_part(u.email,'@',1)),
+  coalesce(nullif(u.raw_user_meta_data->>'name',''), split_part(u.email,'@',1)),
+  coalesce(u.email,''), 'general', '1L', 'economics', 'جذع مشترك', 'student', true
+from auth.users u
+where not exists (select 1 from public.profiles p where p.id = u.id)
+on conflict (id) do nothing;

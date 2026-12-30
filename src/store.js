@@ -177,8 +177,26 @@ export async function supabaseLogin(username, password) {
   return data.user;
 }
 export async function supabaseProfile(userId) {
-  const { data } = await supabase.from('profiles').select('*').eq('id', userId).single();
-  return data;
+  const { data } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle();
+  if (data) return data;
+  // Self-heal: auth account exists but profile row is missing (e.g. created
+  // before table grants were fixed). Create it from auth metadata so
+  // publishing shared files/lessons (FK to profiles) works.
+  const { data: auth } = await supabase.auth.getUser();
+  const user = auth?.user;
+  if (!user || user.id !== userId) return null;
+  const meta = user.user_metadata || {};
+  const username = meta.username || String(user.email || '').split('@')[0];
+  const row = {
+    id: user.id, username, name: meta.name || username,
+    email: user.email || syntheticEmail(username),
+    university: meta.university || 'general', level: meta.level || '1L',
+    dept_id: meta.dept_id || 'economics', specialty: meta.specialty || 'جذع مشترك',
+    role: 'student', active: true,
+  };
+  const { data: created, error } = await supabase.from('profiles').upsert(row).select('*').single();
+  if (error) return row;
+  return created;
 }
 export function profileToStudent(profile) {
   if (!profile) return null;

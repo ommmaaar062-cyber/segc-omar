@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import readXlsxFile from 'read-excel-file';
 import {
   UNIVERSITIES, LEVELS, DEPARTMENTS, BOOKS_SEED, buildCatalog,
@@ -7,7 +7,18 @@ import {
 import {
   loadDb, saveDb, uid, supabaseMode, supabase, localChangePassword,
   storeFileBlob, getFileBlob, supabaseProfile, profileToStudent, supabaseUploadFile,
+  supabaseFetchShared,
 } from './store.js';
+import {
+  localShared, buildNotifications, loadNotifState, saveNotifState,
+  loadPlanner, nearestExam, countdownLabel, computeMyPoints,
+} from './plus-core.js';
+
+// Plus bundle pages are lazy so entry stays fast.
+const NotificationsPage = lazy(() => import('./plus.jsx').then((m) => ({ default: m.NotificationsPage })));
+const PlannerPage = lazy(() => import('./plus.jsx').then((m) => ({ default: m.PlannerPage })));
+const LeaderboardPage = lazy(() => import('./plus.jsx').then((m) => ({ default: m.LeaderboardPage })));
+const SearchPage = lazy(() => import('./plus.jsx').then((m) => ({ default: m.SearchPage })));
 import { LANGS, t } from './i18n.js';
 import * as AI from './ai.js';
 import { Icon, IconTile } from './icons.jsx';
@@ -46,7 +57,11 @@ export default function App() {
   const [redo, setRedo] = useState(null);
   const [a11y, setA11y] = useState(loadA11y);
   const [authReady, setAuthReady] = useState(!supabaseMode);
+  const [sharedData, setSharedData] = useState(null);
+  const [notifState, setNotifStateRaw] = useState(loadNotifState);
+  const [searchQuery, setSearchQuery] = useState('');
   const reminder = useStudyReminder();
+  const setNotifState = (next) => { setNotifStateRaw(next); saveNotifState(next); };
 
   useEffect(() => { applyA11y(a11y); }, [a11y]);
 
@@ -119,9 +134,62 @@ export default function App() {
     ];
   };
 
+  // Shared cloud data for notifications / points / leaderboard / search.
+  const shared = supabaseMode ? (sharedData || { items: [], likes: [], comments: [] }) : localShared(db);
+  const notif = useMemo(
+    () => buildNotifications(shared, student, notifState),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sharedData, db.sharedItems, db.sharedLikes, db.sharedComments, student?.id, notifState],
+  );
+  const summariesCount = loadSummaries().length;
+  useEffect(() => {
+    if (!student || !supabaseMode) return undefined;
+    let alive = true;
+    const refresh = async () => {
+      try { const data = await supabaseFetchShared(); if (alive) setSharedData(data); } catch { /* keep last */ }
+    };
+    refresh();
+    const onFocus = () => refresh();
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => {
+      alive = false;
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [student?.id, page]);
+  // One summary browser notification for new unread items (opt-in only).
+  const browserNotifiedRef = useRef(false);
+  useEffect(() => {
+    if (!student || browserNotifiedRef.current) return;
+    if (!notifState.browserOptIn || !notif.unread) return;
+    if (typeof window === 'undefined' || !('Notification' in window) || Notification.permission !== 'granted') return;
+    if (Date.now() - (notifState.notifiedAt || 0) < 60 * 60 * 1000) return;
+    browserNotifiedRef.current = true;
+    const title = 'إشعارات جديدة في SEGC';
+    const options = {
+      body: `عندك ${notif.unread} إشعار جديد: مشاركات وتعليقات من زملائك الطلبة.`,
+      icon: `${import.meta.env.BASE_URL}icons/icon-192.png`,
+      tag: 'segc-notifications', dir: 'rtl', lang: 'ar',
+    };
+    (async () => {
+      try {
+        if ('serviceWorker' in navigator) {
+          const reg = await navigator.serviceWorker.ready;
+          if (reg?.showNotification) { await reg.showNotification(title, options); return; }
+        }
+        new Notification(title, options);
+      } catch { /* in-app center still shows them */ }
+    })();
+    setNotifState({ ...notifState, notifiedAt: Date.now() });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [student?.id, notif.unread]);
+
   const nav = [
     ['home', 'home', 'blue'], ['departments', 'graduation-cap', 'violet'], ['modules', 'books', 'sky'],
     ['lectures', 'mic', 'rose'], ['tests', 'clipboard-check', 'green'], ['library', 'landmark', 'gold'],
+    ['notifications', 'bell-ring', 'gold'], ['planner', 'calendar', 'blue'], ['leaderboard', 'trophy', 'gold'],
     ['summaries', 'notebook', 'violet'], ['dhikr', 'tasbih', 'teal'],
     ['calculator', 'calculator', 'blue'], ['progress', 'chart', 'green'],
     ['focus', 'pomodoro', 'rose'], ['thesis', 'thesis', 'violet'],
@@ -186,6 +254,9 @@ export default function App() {
         {nav.map(([id, ico, tone]) => (
           <button key={id} className={`navbtn ${navActive(id) ? 'active' : ''}`} onClick={() => { if (id === 'modules') setModulesPreset(null); go(id); }}>
             <IconTile name={ico} tone={tone} size={36} />{t(lang, id)}
+            {id === 'notifications' && notif.unread > 0 && (
+              <span className="nav-badge" aria-label={`${notif.unread} إشعار غير مقروء`}>{notif.unread > 99 ? '99+' : notif.unread}</span>
+            )}
           </button>
         ))}
         {installEvt && (
@@ -207,6 +278,15 @@ export default function App() {
             ) : <b>SEGC</b>}
           </div>
           <div className="tools">
+            <button className="btn ghost small" aria-label="البحث الشامل" title="البحث الشامل"
+              onClick={() => go('search')}>
+              <Icon name="search" size={18} />
+            </button>
+            <button className="btn ghost small bell-wrap" aria-label={`الإشعارات${notif.unread ? `، ${notif.unread} غير مقروء` : ''}`}
+              title="الإشعارات" onClick={() => go('notifications')}>
+              <Icon name={notif.unread ? 'bell-ring' : 'bell'} size={18} />
+              {notif.unread > 0 && <span className="bell-badge">{notif.unread > 99 ? '99+' : notif.unread}</span>}
+            </button>
             <select value={lang} onChange={(e) => setLang(e.target.value)} aria-label="Language">
               {LANGS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
             </select>
@@ -241,7 +321,9 @@ export default function App() {
         {page === 'home' && (
           <Home lang={lang} db={db} student={student} modules={modules} go={go} openModule={openModule}
             openDept={openDept} specialtiesOf={specialtiesOf} installEvt={installEvt} setInstallEvt={setInstallEvt}
-            reminder={reminder} startQuickTest={startQuickTest} />
+            reminder={reminder} startQuickTest={startQuickTest} notifUnread={notif.unread}
+            shared={shared} summariesCount={summariesCount}
+            onSearch={(q) => { setSearchQuery(q); go('search'); }} />
         )}
         {page === 'departments' && <Departments modules={modules} openDept={openDept} specialtiesOf={specialtiesOf} />}
         {page === 'department' && selDept && (
@@ -268,6 +350,22 @@ export default function App() {
         )}
         {page === 'library' && <Library db={db} update={update} student={student} setNotice={setNotice} />}
         {page === 'myLibrary' && <MyLibrary db={db} update={update} student={student} go={go} />}
+        <Suspense fallback={<div className="card"><p className="muted">جارٍ التحميل…</p></div>}>
+          {page === 'notifications' && (
+            <NotificationsPage shared={shared} student={student} notifState={notifState}
+              setNotifState={setNotifState} go={go} setNotice={setNotice} />
+          )}
+          {page === 'planner' && (
+            <PlannerPage modules={modules} student={student} setNotice={setNotice} go={go} openModule={openModule} />
+          )}
+          {page === 'leaderboard' && (
+            <LeaderboardPage db={db} student={student} shared={shared} summariesCount={summariesCount} go={go} />
+          )}
+          {page === 'search' && (
+            <SearchPage key={searchQuery} modules={modules} shared={shared} summaries={loadSummaries()}
+              initialQuery={searchQuery} openModule={openModule} go={go} />
+          )}
+        </Suspense>
         {page === 'summaries' && <SummariesPage modules={modules} student={student} setNotice={setNotice} />}
         {page === 'dhikr' && <DhikrPage setNotice={setNotice} />}
         {page === 'calculator' && <CalculatorPage modules={modules} student={student} setNotice={setNotice} />}
@@ -292,7 +390,8 @@ export default function App() {
         )}
         {page === 'account' && (
           <Account db={db} update={update} student={student} universities={universities}
-            specialtiesOf={specialtiesOf} setNotice={setNotice} />
+            specialtiesOf={specialtiesOf} setNotice={setNotice} shared={shared}
+            summariesCount={summariesCount} go={go} />
         )}
         {page === 'admin' && (
           <Admin db={db} update={update} student={student} modules={modules} universities={universities}
@@ -301,7 +400,7 @@ export default function App() {
       </main>
 
       <nav className="bottomnav">
-        {nav.filter(([id]) => !['summaries', 'dhikr', 'calculator', 'progress', 'focus', 'thesis', 'scan', 'accessibility', 'shared'].includes(id)).map(([id, ico, tone]) => (
+        {nav.filter(([id]) => !['summaries', 'dhikr', 'calculator', 'progress', 'focus', 'thesis', 'scan', 'accessibility', 'shared', 'notifications', 'planner', 'leaderboard'].includes(id)).map(([id, ico, tone]) => (
           <button key={id} className={navActive(id) ? 'active' : ''} onClick={() => { if (id === 'modules') setModulesPreset(null); go(id); }}>
             <IconTile name={ico} tone={tone} size={34} />{t(lang, id)}
           </button>
@@ -311,7 +410,10 @@ export default function App() {
   );
 }
 
-function Home({ lang, db, student, modules, go, openModule, openDept, specialtiesOf, installEvt, setInstallEvt, reminder, startQuickTest }) {
+function Home({ lang, db, student, modules, go, openModule, openDept, specialtiesOf, installEvt, setInstallEvt, reminder, startQuickTest, notifUnread, shared, summariesCount, onSearch }) {
+  const [homeQuery, setHomeQuery] = useState('');
+  const nearest = nearestExam(loadPlanner().exams);
+  const myPoints = student ? computeMyPoints(db, student, shared, summariesCount) : null;
   const myAttempts = student ? db.attempts.filter((a) => a.studentId === student.id) : [];
   const avg = myAttempts.length ? (myAttempts.reduce((a, x) => a + x.score20, 0) / myAttempts.length).toFixed(2) : '—';
   const myModules = student
@@ -345,6 +447,38 @@ function Home({ lang, db, student, modules, go, openModule, openDept, specialtie
         <span className="muted">اسحب أفقياً ثم ادخل إلى تخصصك</span>
       </div>
       <DeptRow modules={modules} specialtiesOf={specialtiesOf} openDept={openDept} />
+      <form className="search-box" onSubmit={(e) => { e.preventDefault(); onSearch(homeQuery); }}>
+        <Icon name="search" size={20} />
+        <input value={homeQuery} onChange={(e) => setHomeQuery(e.target.value)}
+          placeholder="ابحث في المقاييس وملفات الطلبة وملخصاتك…" aria-label="البحث الشامل" />
+        <button className="btn small" type="submit">بحث</button>
+      </form>
+      <div className="grid" style={{ marginBottom: 16 }}>
+        <button type="button" className="card feature-tile" onClick={() => go('planner')}>
+          <IconTile name="calendar" tone="blue" size={56} />
+          <span><b>مخطط المراجعة والامتحانات</b>
+            <small>{nearest
+              ? `أقرب امتحان: ${nearest.moduleName} — ${countdownLabel(nearest.days)}. مهام اليوم وخطة المراجعة جاهزة`
+              : 'أضف تواريخ امتحاناتك واحصل على عدّاد تنازلي وخطة مراجعة موزعة على الأيام'}</small></span>
+          <Icon name="chevron-left" size={22} />
+        </button>
+        <button type="button" className="card feature-tile" onClick={() => go('notifications')}>
+          <IconTile name="bell-ring" tone="gold" size={56} />
+          <span><b>الإشعارات{notifUnread ? ` (${notifUnread} جديد)` : ''}</b>
+            <small>{notifUnread
+              ? 'عندك مشاركات أو تعليقات جديدة من زملائك الطلبة'
+              : 'مشاركات الطلبة الجديدة والتعليقات والإعجابات على مشاركاتك'}</small></span>
+          <Icon name="chevron-left" size={22} />
+        </button>
+        <button type="button" className="card feature-tile" onClick={() => go('leaderboard')}>
+          <IconTile name="trophy" tone="gold" size={56} />
+          <span><b>النقاط وترتيب الطلبة</b>
+            <small>{myPoints
+              ? `عندك ${myPoints.total} نقطة و${myPoints.badges.filter((b) => b.earned).length} وساماً. شارك واختبر لتتقدم في الترتيب`
+              : 'اجمع النقاط والأوسمة ونافس زملاءك'}</small></span>
+          <Icon name="chevron-left" size={22} />
+        </button>
+      </div>
       <StudyReminderCard reminder={reminder} startQuickTest={startQuickTest} />
       <div className="grid" style={{ marginBottom: 16 }}>
         <button type="button" className="card feature-tile" onClick={() => go('shared')}>
@@ -1490,7 +1624,8 @@ function Community({ db, update, student, modules, universities, specialtiesOf, 
   );
 }
 
-function Account({ db, update, student, universities, specialtiesOf, setNotice }) {
+function Account({ db, update, student, universities, specialtiesOf, setNotice, shared, summariesCount, go }) {
+  const myPoints = computeMyPoints(db, student, shared, summariesCount || 0);
   const [form, setForm] = useState({
     name: student.name || '', university: student.university || universities[0],
     level: student.level || '1L', deptId: student.deptId || 'econ',
@@ -1524,6 +1659,25 @@ function Account({ db, update, student, universities, specialtiesOf, setNotice }
           <div className="card stat"><b>{(db.sharedItems || []).filter((i) => i.publisherId === student.id).length + db.files.filter((f) => f.publisherId === student.id).length}</b>ملفاً ودرساً منشوراً</div>
           <div className="card stat"><b>{db.posts.filter((p) => p.authorId === student.id).length}</b>منشوراً</div>
         </div>
+      </div>
+      <div className="card" style={{ marginTop: 14 }}>
+        <h3 className="icon-title"><IconTile name="trophy" tone="gold" size={40} /> نقاطي وأوسمتي</h3>
+        <div className="grid">
+          <div className="card stat"><b>{myPoints.total}</b>نقطة</div>
+          <div className="card stat"><b>{myPoints.stats.shares}</b>مشاركة</div>
+          <div className="card stat"><b>{myPoints.badges.filter((b) => b.earned).length}/{myPoints.badges.length}</b>وساماً</div>
+        </div>
+        <div className="row" style={{ marginTop: 10 }}>
+          {myPoints.badges.filter((b) => b.earned).map((b) => (
+            <span key={b.id} className="chip amber"><Icon name={b.icon} size={14} /> {b.label}</span>
+          ))}
+          {!myPoints.badges.some((b) => b.earned) && (
+            <span className="muted">انشر أول ملف أو درس لتحصل على وسام «أول مشاركة».</span>
+          )}
+        </div>
+        <button className="btn secondary small" style={{ marginTop: 10 }} onClick={() => go('leaderboard')}>
+          عرض ترتيب الطلبة
+        </button>
       </div>
       <div className="card" style={{ marginTop: 14 }}>
         <h3>تعديل الملف الدراسي</h3>

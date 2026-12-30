@@ -100,7 +100,7 @@ export default function App() {
     <div className="layout">
       <aside className="sidebar">
         <div className="logo">
-          <img src="/icons/icon-192.png" alt="SEGC" />
+          <img src={`${import.meta.env.BASE_URL}icons/icon-192.png`} alt="SEGC" />
           <div><b>SEGC</b><small>راجع، تدرّب، ونجّح</small></div>
         </div>
         <p className="muted" style={{ fontSize: 12.5 }}>{supabaseMode ? t(lang, 'cloudMode') : t(lang, 'localMode')}</p>

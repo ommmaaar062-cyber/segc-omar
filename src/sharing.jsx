@@ -7,6 +7,7 @@ import {
 } from './store.js';
 import { Icon, IconTile } from './icons.jsx';
 import { isFavorite, toggleFavorite } from './elegance-core.js';
+import { MAX_IMAGES, MAX_FILE_BYTES, validateImages, compressImage } from './gallery-core.js';
 
 const deptName = (id) => DEPARTMENTS.find((d) => d.id === id)?.name || id || '';
 export const SHARED_KINDS = ['محاضرة', 'ملخص', 'تمرين', 'موضوع امتحان', 'حل', 'كتاب', 'أخرى'];
@@ -174,7 +175,28 @@ export function SharedPage({ db, update, student, modules, specialtiesOf, setNot
   const [openBody, setOpenBody] = useState('');
   const [commentText, setCommentText] = useState({});
   const [busy, setBusy] = useState(false);
+  const [images, setImages] = useState([]); // [{file, preview}]
+  const [gallery, setGallery] = useState(null); // {item, urls:[], index}
   const fileRef = useRef(null);
+  const imgRef = useRef(null);
+
+  const addImages = (fileList) => {
+    const err = validateImages(fileList, images.length);
+    if (err) { setNotice(err); return; }
+    const added = [...fileList].map((file) => ({ file, preview: URL.createObjectURL(file) }));
+    setImages((prev) => [...prev, ...added].slice(0, MAX_IMAGES));
+    if (imgRef.current) imgRef.current.value = '';
+  };
+  const removeImage = (i) => setImages((prev) => {
+    URL.revokeObjectURL(prev[i]?.preview);
+    return prev.filter((_, x) => x !== i);
+  });
+  const moveImage = (i, dir) => setImages((prev) => {
+    const next = [...prev]; const j = i + dir;
+    if (j < 0 || j >= next.length) return prev;
+    [next[i], next[j]] = [next[j], next[i]];
+    return next;
+  });
   const [form, setForm] = useState({
     title: '', kind: 'محاضرة', desc: '', body: '', deptId: student.deptId || 'econ',
     specialty: student.specialty || 'جذع مشترك', level: student.level || '1L',
@@ -235,15 +257,21 @@ export function SharedPage({ db, update, student, modules, specialtiesOf, setNot
   const publish = async () => {
     const file = fileRef.current?.files?.[0];
     if (!form.title.trim()) { setNotice('أدخل عنوان الملف أو الدرس.'); return; }
-    if (!file && !form.body.trim()) { setNotice('ارفع ملفاً أو اكتب نص الدرس.'); return; }
-    if (file && !/\.(pdf|docx|pptx|xlsx|png|jpe?g|webp)$/i.test(file.name)) {
-      setNotice('نوع الملف غير مدعوم. الأنواع المقبولة: PDF, DOCX, PPTX, XLSX, صور.'); return;
+    if (!file && !images.length && !form.body.trim()) {
+      setNotice('ارفع ملف PDF أو صوراً (حتى 10) أو اكتب نص الدرس.'); return;
     }
+    if (file && !/\.(pdf|docx|pptx|xlsx)$/i.test(file.name)) {
+      setNotice('نوع الملف غير مدعوم. الملفات المقبولة: PDF, DOCX, PPTX, XLSX — والصور من زر الصور.'); return;
+    }
+    if (file && file.size > MAX_FILE_BYTES) { setNotice('الملف كبير جداً (الحد 25 MB).'); return; }
+    const imgErr = validateImages(images.map((i) => i.file));
+    if (imgErr) { setNotice(imgErr); return; }
     const mod = modules.find((m) => m.id === form.moduleId);
     const id = uid();
     const item = {
       id, title: form.title.trim(), kind: form.kind, desc: form.desc.trim(), body: form.body.trim(),
       fileName: file?.name || '', mime: file?.type || '', size: file?.size || 0, url: '', storagePath: '',
+      images: [],
       moduleId: mod?.id || '', moduleName: mod?.name || '', university: student.university || '',
       deptId: mod?.deptId || form.deptId, specialty: mod?.specialty || form.specialty,
       level: mod?.level || form.level, semester: mod?.semester || form.semester,
@@ -252,19 +280,47 @@ export function SharedPage({ db, update, student, modules, specialtiesOf, setNot
     };
     setBusy(true);
     try {
+      const compressed = [];
+      for (const im of images) compressed.push(await compressImage(im.file));
       if (supabaseMode) {
         if (file) {
           item.storagePath = `${student.id}/${id}-${file.name.replace(/[^\w.\-]+/g, '_')}`;
           item.url = await supabaseUploadFile(file, item.storagePath);
+        }
+        for (let i = 0; i < compressed.length; i += 1) {
+          const f = compressed[i];
+          const path = `${student.id}/${id}-img${i + 1}-${f.name.replace(/[^\w.\-]+/g, '_')}`;
+          const url = await supabaseUploadFile(f, path);
+          item.images.push({ url, path, name: f.name, size: f.size, mime: f.type });
+        }
+        if (!file && item.images.length) {
+          item.url = item.images[0].url;
+          item.storagePath = item.images[0].path;
+          item.fileName = item.images[0].name;
+          item.mime = item.images[0].mime;
+          item.size = item.images.reduce((s, x) => s + x.size, 0);
         }
         const saved = await supabaseInsertShared(item);
         setCloud((c) => (c ? { ...c, items: [saved, ...c.items] } : c));
         refreshCloud();
       } else {
         if (file) await storeFileBlob(id, file);
+        for (let i = 0; i < compressed.length; i += 1) {
+          const f = compressed[i];
+          const localKey = `${id}-img${i + 1}`;
+          await storeFileBlob(localKey, f);
+          item.images.push({ localKey, name: f.name, size: f.size, mime: f.type });
+        }
+        if (!file && item.images.length) {
+          item.fileName = item.images[0].name;
+          item.mime = item.images[0].mime;
+          item.size = item.images.reduce((s, x) => s + x.size, 0);
+        }
         update((d) => { d.sharedItems = [item, ...(d.sharedItems || [])]; });
       }
       setForm((f) => ({ ...f, title: '', desc: '', body: '' }));
+      images.forEach((im) => URL.revokeObjectURL(im.preview));
+      setImages([]);
       if (fileRef.current) fileRef.current.value = '';
       setNotice(supabaseMode
         ? 'نُشرت مشاركتك، وستظهر الآن لبقية الطلبة.'
@@ -274,8 +330,26 @@ export function SharedPage({ db, update, student, modules, specialtiesOf, setNot
     } finally { setBusy(false); }
   };
 
+  const openGallery = async (item, index = 0) => {
+    const urls = [];
+    for (const im of item.images || []) {
+      if (im.url) urls.push(im.url);
+      else {
+        const blob = await getFileBlob(im.localKey);
+        urls.push(blob ? URL.createObjectURL(blob) : '');
+      }
+    }
+    if (urls.some(Boolean)) setGallery({ item, urls, index });
+    else setNotice('الصور غير موجودة على هذا الجهاز (وضع محلي).');
+  };
+
   const openItem = async (item) => {
-    if (item.body && !item.fileName) { setOpenBody(openBody === item.id ? '' : item.id); return; }
+    if (item.images?.length && !/\.(pdf|docx|pptx|xlsx)$/i.test(item.fileName || '')) {
+      openGallery(item); return;
+    }
+    if (item.body && !item.fileName && !item.images?.length) {
+      setOpenBody(openBody === item.id ? '' : item.id); return;
+    }
     if (item.url) { setView({ item, url: item.url }); return; }
     const blob = await getFileBlob(item.legacyId || item.id);
     if (!blob) { setNotice('الملف غير موجود على هذا الجهاز (وضع محلي).'); return; }
@@ -356,6 +430,9 @@ export function SharedPage({ db, update, student, modules, specialtiesOf, setNot
       const { error } = await supabase.from('shared_items').delete().eq('id', item.id);
       if (error) { setNotice(`تعذر الحذف: ${error.message}`); return; }
       await supabaseRemoveFile(item.storagePath);
+      for (const im of item.images || []) {
+        if (im.path && im.path !== item.storagePath) await supabaseRemoveFile(im.path);
+      }
       refreshCloud();
     } else {
       update((d) => {
@@ -414,8 +491,29 @@ export function SharedPage({ db, update, student, modules, specialtiesOf, setNot
         </div>
         <label>وصف قصير</label>
         <input value={form.desc} onChange={(e) => setF('desc', e.target.value)} placeholder="ماذا يحتوي هذا الملف أو الدرس؟" />
-        <label>الملف (PDF / DOCX / PPTX / XLSX / صورة)</label>
-        <input type="file" ref={fileRef} accept=".pdf,.docx,.pptx,.xlsx,image/*" />
+        <label>ملف PDF أو مستند (PDF / DOCX / PPTX / XLSX)</label>
+        <input type="file" ref={fileRef} accept=".pdf,.docx,.pptx,.xlsx" />
+        <label>صور المحاضرة أو الدرس — حتى {MAX_IMAGES} صور ({images.length}/{MAX_IMAGES})</label>
+        <input type="file" ref={imgRef} accept="image/png,image/jpeg,image/webp,image/gif" multiple
+          onChange={(e) => addImages(e.target.files)} />
+        <p className="muted">تقدر تنشر PDF وحدو، ولا حتى 10 صور، ولا PDF مع الصور في نفس المنشور. الصور تُضغط تلقائياً قبل الرفع.</p>
+        {images.length > 0 && (
+          <div className="gallery-pick">
+            {images.map((im, i) => (
+              <figure key={im.preview} className="gallery-pick-item">
+                <img src={im.preview} alt={`صورة ${i + 1}`} />
+                <figcaption>
+                  <span>{i + 1}/{images.length}</span>
+                  <button type="button" className="btn ghost small" onClick={() => moveImage(i, -1)} disabled={i === 0} aria-label="تقديم">‹</button>
+                  <button type="button" className="btn ghost small" onClick={() => moveImage(i, 1)} disabled={i === images.length - 1} aria-label="تأخير">›</button>
+                  <button type="button" className="btn danger small" onClick={() => removeImage(i)} aria-label="حذف الصورة">
+                    <Icon name="trash" size={14} />
+                  </button>
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+        )}
         <label>أو اكتب الدرس نصاً</label>
         <textarea rows={5} value={form.body} onChange={(e) => setF('body', e.target.value)}
           placeholder="اكتب الدرس أو الملخص هنا إذا لم يكن عندك ملف…" />
@@ -475,6 +573,24 @@ export function SharedPage({ db, update, student, modules, specialtiesOf, setNot
             <h3>{item.title}</h3>
             {item.desc && <p style={{ lineHeight: 1.9 }}>{item.desc}</p>}
             {item.fileName && <p className="muted"><Icon name="file" size={15} /> {item.fileName}{item.size ? ` • ${(item.size / 1024).toFixed(0)} KB` : ''}</p>}
+            {item.images?.length > 0 && (
+              <>
+                <p className="muted"><Icon name="image" size={15} /> {item.images.length} {item.images.length === 1 ? 'صورة' : 'صور'}</p>
+                <div className="gallery-grid">
+                  {item.images.map((im, i) => (
+                    <button key={im.url || im.localKey || i} type="button" className="gallery-thumb"
+                      onClick={() => openGallery(item, i)} aria-label={`فتح الصورة ${i + 1} من ${item.images.length}`}>
+                      {im.url
+                        ? <img src={im.url} alt={`${item.title} — صورة ${i + 1}`} loading="lazy" />
+                        : <span className="gallery-thumb-local"><Icon name="image" size={28} />{i + 1}</span>}
+                      {i === 3 && item.images.length > 4 && (
+                        <span className="gallery-more">+{item.images.length - 4}</span>
+                      )}
+                    </button>
+                  )).slice(0, 4)}
+                </div>
+              </>
+            )}
             {openBody === item.id && item.body && (
               <div className="card" style={{ background: 'var(--blue-soft)', marginBottom: 10 }}>
                 <pre className="wrap">{item.body}</pre>
@@ -531,6 +647,39 @@ export function SharedPage({ db, update, student, modules, specialtiesOf, setNot
       })}
       {!filtered.length && (
         <div className="notice">لا مشاركات مطابقة بعد. كن أول من يشارك ملفاً أو درساً مع زملائه.</div>
+      )}
+
+      {gallery && (
+        <div className="gallery-viewer" role="dialog" aria-label="عارض الصور"
+          onTouchStart={(e) => { gallery._x = e.touches[0].clientX; }}
+          onTouchEnd={(e) => {
+            const dx = e.changedTouches[0].clientX - (gallery._x || 0);
+            if (Math.abs(dx) > 50) {
+              setGallery((g) => ({ ...g, index: Math.min(g.urls.length - 1, Math.max(0, g.index + (dx < 0 ? 1 : -1))) }));
+            }
+          }}>
+          <div className="row" style={{ justifyContent: 'space-between', width: '100%' }}>
+            <b>{gallery.item.title} — {gallery.index + 1}/{gallery.urls.length}</b>
+            <span className="row">
+              <a className="btn secondary small" href={gallery.urls[gallery.index]}
+                download={gallery.item.images?.[gallery.index]?.name || undefined}>تحميل الصورة</a>
+              <button className="btn ghost small" onClick={() => setGallery(null)}>إغلاق</button>
+            </span>
+          </div>
+          <p className="muted" style={{ color: '#e8ecf5' }}>
+            {gallery.item.publisher}
+            {gallery.item.publisherUsername && <span dir="ltr"> @{gallery.item.publisherUsername}</span>}
+            {' • '}{new Date(gallery.item.createdAt).toLocaleDateString('ar-DZ')}
+          </p>
+          <img src={gallery.urls[gallery.index]} alt={`${gallery.item.title} — صورة ${gallery.index + 1}`} />
+          <div className="row" style={{ justifyContent: 'center' }}>
+            <button className="btn secondary small" disabled={gallery.index === 0}
+              onClick={() => setGallery((g) => ({ ...g, index: g.index - 1 }))}>السابقة</button>
+            <span>{gallery.index + 1} / {gallery.urls.length}</span>
+            <button className="btn secondary small" disabled={gallery.index === gallery.urls.length - 1}
+              onClick={() => setGallery((g) => ({ ...g, index: g.index + 1 }))}>التالية</button>
+          </div>
+        </div>
       )}
 
       {view && (

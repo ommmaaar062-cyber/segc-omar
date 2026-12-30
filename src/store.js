@@ -6,6 +6,7 @@
 //     device, so the site works immediately with NO Muse login and no keys.
 //     Clearly labeled in the UI; data does not sync between devices/students.
 import { createClient } from '@supabase/supabase-js';
+import { decodeGalleryBody, encodeGalleryBody } from './gallery-core.js';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 const SUPABASE_ANON = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -217,15 +218,18 @@ export async function supabaseRemoveFile(path) {
 }
 
 // ---- Shared files & lessons (cloud) ----
-export const sharedRowToItem = (r) => ({
-  id: r.id, title: r.title, kind: r.kind, desc: r.description || '', body: r.body || '',
+export const sharedRowToItem = (r) => {
+  const { body, images } = decodeGalleryBody(r.body || '');
+  return {
+  id: r.id, title: r.title, kind: r.kind, desc: r.description || '', body, images,
   fileName: r.file_name || '', mime: r.mime || '', size: r.size || 0, url: r.url || '',
   storagePath: r.storage_path || '', moduleId: r.module_id || '', moduleName: r.module_name || '',
   university: r.university || '', deptId: r.dept_id || '', specialty: r.specialty || '',
   level: r.level || '', semester: r.semester || '',
   publisher: r.publisher_name || r.publisher_username || '', publisherUsername: r.publisher_username || '',
   publisherId: r.publisher_id, createdAt: r.created_at, cloud: true,
-});
+  };
+};
 export async function supabaseFetchShared() {
   const [items, likes, comments] = await Promise.all([
     supabase.from('shared_items').select('*').order('created_at', { ascending: false }).limit(300),
@@ -244,7 +248,8 @@ export async function supabaseFetchShared() {
 }
 export async function supabaseInsertShared(item) {
   const { data, error } = await supabase.from('shared_items').insert({
-    title: item.title, kind: item.kind, description: item.desc || '', body: item.body || '',
+    title: item.title, kind: item.kind, description: item.desc || '',
+    body: encodeGalleryBody(item.body || '', item.images || []),
     file_name: item.fileName || '', mime: item.mime || '', size: item.size || 0,
     url: item.url || '', storage_path: item.storagePath || '',
     module_id: item.moduleId || '', module_name: item.moduleName || '',

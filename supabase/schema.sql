@@ -341,3 +341,11 @@ create policy "segc files delete own or admin" on storage.objects for delete
 -- alter publication supabase_realtime add table public.shared_items;
 -- alter publication supabase_realtime add table public.shared_likes;
 -- alter publication supabase_realtime add table public.shared_comments;
+
+-- ============ Table privileges (required: RLS policies alone are not enough) ============
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant select on public.profiles, public.shared_items, public.shared_likes, public.shared_comments to anon;
+grant usage, select on all sequences in schema public to anon, authenticated;
+alter default privileges in schema public grant select, insert, update, delete on tables to authenticated;
+alter default privileges in schema public grant usage, select on sequences to anon, authenticated;

@@ -11,7 +11,7 @@ import {
 } from './store.js';
 import { LANGS, t } from './i18n.js';
 import * as AI from './ai.js';
-import { Icon } from './icons.jsx';
+import { Icon, IconTile } from './icons.jsx';
 
 const CATALOG = buildCatalog();
 const deptName = (id) => DEPARTMENTS.find((d) => d.id === id)?.name || id;
@@ -90,9 +90,10 @@ export default function App() {
   };
 
   const nav = [
-    ['home', 'home'], ['departments', 'graduation-cap'], ['modules', 'books'], ['lectures', 'mic'],
-    ['tests', 'clipboard-check'], ['library', 'landmark'], ['ai', 'sparkles'], ['community', 'users'],
-    ['myLibrary', 'bookmark'], ['account', 'user'], ['admin', 'settings'],
+    ['home', 'home', 'blue'], ['departments', 'graduation-cap', 'violet'], ['modules', 'books', 'sky'],
+    ['lectures', 'mic', 'rose'], ['tests', 'clipboard-check', 'green'], ['library', 'landmark', 'gold'],
+    ['ai', 'sparkles', 'violet'], ['community', 'users', 'teal'], ['myLibrary', 'bookmark', 'gold'],
+    ['account', 'user', 'sky'], ['admin', 'settings', 'navy'],
   ];
   const go = (p) => { setPage(p); window.scrollTo(0, 0); };
   const openModule = (mod) => { setSelModule(mod); go('module'); };
@@ -105,9 +106,9 @@ export default function App() {
           <div><b>SEGC</b><small>راجع، تدرّب، ونجّح</small></div>
         </div>
         <p className="muted" style={{ fontSize: 12.5 }}>{supabaseMode ? t(lang, 'cloudMode') : t(lang, 'localMode')}</p>
-        {nav.map(([id, ico]) => (
+        {nav.map(([id, ico, tone]) => (
           <button key={id} className={`navbtn ${page === id ? 'active' : ''}`} onClick={() => go(id)}>
-            <span className="ico"><Icon name={ico} size={21} /></span>{t(lang, id)}
+            <IconTile name={ico} tone={tone} size={36} />{t(lang, id)}
           </button>
         ))}
         {installEvt && (
@@ -181,9 +182,9 @@ export default function App() {
       </main>
 
       <nav className="bottomnav">
-        {nav.map(([id, ico]) => (
+        {nav.map(([id, ico, tone]) => (
           <button key={id} className={page === id ? 'active' : ''} onClick={() => go(id)}>
-            <span className="ico"><Icon name={ico} size={22} /></span>{t(lang, id)}
+            <IconTile name={ico} tone={tone} size={34} />{t(lang, id)}
           </button>
         ))}
       </nav>
@@ -201,7 +202,10 @@ function Home({ lang, db, student, modules, go, openModule, installEvt, setInsta
   return (
     <>
       <section className="hero">
-        <h1 className="hero-title">SEGC <Icon name="book-open" size={30} /><Icon name="trending-up" size={30} className="hero-arrow" /></h1>
+        <div className="hero-head">
+          <span className="hero-badge"><img src={`${import.meta.env.BASE_URL}icons/icon-192.png`} alt="" /></span>
+          <h1 className="hero-title">SEGC <Icon name="trending-up" size={28} className="hero-arrow" strokeWidth={2.2} /></h1>
+        </div>
         <p>{t(lang, 'tagline')}. مقاييس ومحاضرات وملخصات وامتحانات وبنك أسئلة QCM ومساعد ذكاء اصطناعي في مكان واحد — مجاناً للطلبة، دون تسجيل دخول إلى أي منصة أخرى.</p>
         <div className="row" style={{ marginTop: 14 }}>
           <button className="btn secondary" onClick={() => go('modules')}>تصفح المقاييس</button>
@@ -215,10 +219,10 @@ function Home({ lang, db, student, modules, go, openModule, installEvt, setInsta
         </div>
       </section>
       <div className="grid" style={{ marginBottom: 16 }}>
-        <div className="card stat"><b>{modules.length}</b>مقياساً</div>
-        <div className="card stat"><b>{modules.length * 50}+</b>سؤال QCM</div>
-        <div className="card stat"><b>42</b>تخصصاً ومساراً</div>
-        <div className="card stat"><b>{avg}</b>معدلك من 20 ({myAttempts.length} اختباراً)</div>
+        <div className="card stat"><IconTile name="books" tone="blue" size={44} /><b>{modules.length}</b>مقياساً</div>
+        <div className="card stat"><IconTile name="clipboard-check" tone="green" size={44} /><b>{modules.length * 50}+</b>سؤال QCM</div>
+        <div className="card stat"><IconTile name="graduation-cap" tone="violet" size={44} /><b>42</b>تخصصاً ومساراً</div>
+        <div className="card stat"><IconTile name="award" tone="gold" size={44} /><b>{avg}</b>معدلك من 20 ({myAttempts.length} اختباراً)</div>
       </div>
       <h2>{student ? 'مقاييسك' : 'ابدأ من هنا'}</h2>
       <div className="grid">
@@ -246,7 +250,7 @@ function Departments({ modules, go }) {
       <div className="grid">
         {DEPARTMENTS.map((d) => (
           <div className="card" key={d.id}>
-            <h3 className="icon-title"><span className="icon-badge"><Icon name={d.icon} size={20} /></span> قسم {d.name}</h3>
+            <h3 className="icon-title"><IconTile name={d.icon} tone={{ econ: 'green', comm: 'sky', acct: 'gold', mgmt: 'violet' }[d.id] || 'blue'} size={44} /> قسم {d.name}</h3>
             <p className="muted">{modules.filter((m) => m.deptId === d.id).length} مقياساً في الكتالوج</p>
             <div>{d.specialties.map((s) => <span className="chip" key={s}>{s}</span>)}</div>
             <button className="btn small" style={{ marginTop: 10 }} onClick={() => go('modules')}>عرض المقاييس</button>
@@ -532,7 +536,7 @@ function ModuleDetail({ mod, db, update, student, questionsOf, go, setTestModule
       {tab === 'books' && (
         <div className="grid">
           {books.map((b) => (
-            <div className="card" key={b.id}><h3 className="icon-title"><span className="icon-badge"><Icon name="book-open" size={19} /></span> {b.title}</h3><p className="muted">{b.author}<br />{b.description}</p>
+            <div className="card" key={b.id}><h3 className="icon-title"><IconTile name="book-open" tone="gold" size={40} /> {b.title}</h3><p className="muted">{b.author}<br />{b.description}</p>
               {b.link && <a href={b.link} target="_blank" rel="noreferrer">رابط الوصول</a>}</div>
           ))}
         </div>
@@ -740,7 +744,7 @@ function Library({ db, update, student, setNotice }) {
       <div className="tabs">
         {DEPARTMENTS.map((d) => (
           <button key={d.id} className={`tab ${deptId === d.id ? 'active' : ''}`} onClick={() => setDeptId(d.id)}>
-            <Icon name={d.icon} size={17} /> مكتبة {d.name}
+            <Icon name={d.icon} size={19} variant="duotone" /> مكتبة {d.name}
           </button>
         ))}
       </div>
@@ -748,7 +752,7 @@ function Library({ db, update, student, setNotice }) {
       <div className="grid">
         {books.map((b) => (
           <div className="card" key={b.id}>
-            <h3 className="icon-title"><span className="icon-badge"><Icon name="book-open" size={19} /></span> {b.title}</h3>
+            <h3 className="icon-title"><IconTile name="book-open" tone="gold" size={40} /> {b.title}</h3>
             <p className="muted">
               المؤلف: {b.author}{b.year ? ` • ${b.year}` : ''}{b.publisher ? ` • ${b.publisher}` : ''}<br />
               اللغة: {b.language || '—'} • {deptName(b.deptId)}<br />{b.description}

@@ -47,10 +47,11 @@ const PATHS = {
   layers: <><path d="m12 3 9.5 5L12 13 2.5 8 12 3Z" /><path d="m2.5 13 9.5 5 9.5-5" /></>,
 };
 
-export function Icon({ name, size = 20, className = '', strokeWidth = 1.8 }) {
+export function Icon({ name, size = 20, className = '', strokeWidth = 1.9, variant = 'line' }) {
+  const duotone = variant === 'duotone';
   return (
     <svg
-      className={`icon ${className}`}
+      className={`icon ${duotone ? 'icon-duotone' : ''} ${className}`}
       width={size}
       height={size}
       viewBox="0 0 24 24"
@@ -62,8 +63,28 @@ export function Icon({ name, size = 20, className = '', strokeWidth = 1.8 }) {
       aria-hidden="true"
       focusable="false"
     >
+      {duotone && (
+        <>
+          <rect x="2.5" y="2.5" width="19" height="19" rx="6" fill="currentColor" opacity="0.14" stroke="none" />
+          <circle cx="17.5" cy="6.5" r="3.2" fill="currentColor" opacity="0.16" stroke="none" />
+        </>
+      )}
       {PATHS[name] || PATHS['book-open']}
     </svg>
+  );
+}
+
+// Premium gradient tile wrapping an icon: rounded square, soft shadow,
+// top highlight. Tones are defined in styles.css (.tone-*).
+export function IconTile({ name, tone = 'blue', size = 38, iconSize, className = '' }) {
+  return (
+    <span
+      className={`icon-tile tone-${tone} ${className}`}
+      style={{ width: size, height: size }}
+      aria-hidden="true"
+    >
+      <Icon name={name} size={iconSize || Math.round(size * 0.56)} strokeWidth={2} />
+    </span>
   );
 }
 

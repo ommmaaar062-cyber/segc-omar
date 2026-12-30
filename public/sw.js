@@ -1,4 +1,4 @@
-const CACHE = 'segc-v1';
+const CACHE = 'segc-v3';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {

@@ -18,7 +18,21 @@
     <script type="module" src="/src/main.jsx"></script>
     <script>
       if ('serviceWorker' in navigator) {
-        window.addEventListener('load', () => navigator.serviceWorker.register('%BASE_URL%sw.js').catch(() => {}));
+        var segcReloaded = false;
+        navigator.serviceWorker.addEventListener('controllerchange', function () {
+          if (segcReloaded) return;
+          try {
+            if (sessionStorage.getItem('segc-sw-reloaded')) return;
+            sessionStorage.setItem('segc-sw-reloaded', '1');
+          } catch (e) {}
+          segcReloaded = true;
+          window.location.reload();
+        });
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('%BASE_URL%sw.js')
+            .then(function (reg) { return reg.update(); })
+            .catch(function () {});
+        });
       }
     </script>
   </body>

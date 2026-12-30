@@ -6,6 +6,7 @@ import {
   supabaseRemoveFile, supabaseFetchShared, supabaseInsertShared, saveDb,
 } from './store.js';
 import { Icon, IconTile } from './icons.jsx';
+import { isFavorite, toggleFavorite } from './elegance-core.js';
 
 const deptName = (id) => DEPARTMENTS.find((d) => d.id === id)?.name || id || '';
 export const SHARED_KINDS = ['محاضرة', 'ملخص', 'تمرين', 'موضوع امتحان', 'حل', 'كتاب', 'أخرى'];
@@ -14,6 +15,7 @@ export const SHARED_KINDS = ['محاضرة', 'ملخص', 'تمرين', 'موضو
 export function AuthGate({ db, update, universities, specialtiesOf, theme, setTheme, onAuthed }) {
   const [mode, setMode] = useState('login');
   const [busy, setBusy] = useState(false);
+  const [, setFavTick] = useState(0);
   const [err, setErr] = useState('');
   const [form, setForm] = useState({
     username: '', password: '', name: '', university: universities[0] || '',
@@ -488,6 +490,19 @@ export function SharedPage({ db, update, student, modules, specialtiesOf, setNot
               </button>
               <button className="btn ghost small" onClick={() => saveItem(item)}>
                 <Icon name="bookmark" size={16} /> حفظ في مكتبتي
+              </button>
+              <button type="button" aria-pressed={isFavorite(student.username, 'shared', item.id)}
+                className={`btn ghost small fav-btn ${isFavorite(student.username, 'shared', item.id) ? 'is-fav' : ''}`}
+                onClick={() => {
+                  const was = isFavorite(student.username, 'shared', item.id);
+                  toggleFavorite(student.username, {
+                    type: 'shared', id: item.id, moduleId: item.moduleId || '',
+                    title: item.title, subtitle: `${item.kind} • ${item.publisher || item.publisherUsername || ''}`,
+                  });
+                  setFavTick((x) => x + 1);
+                  setNotice(was ? 'حُذف من المفضلة.' : 'أُضيف إلى المفضلة.');
+                }}>
+                <Icon name="heart" size={16} /> {isFavorite(student.username, 'shared', item.id) ? 'في المفضلة' : 'المفضلة'}
               </button>
               <button className="btn ghost small" onClick={() => reportItem(item)}>
                 <Icon name="flag" size={16} /> إبلاغ

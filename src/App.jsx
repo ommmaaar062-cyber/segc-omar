@@ -13,12 +13,18 @@ import {
   localShared, buildNotifications, loadNotifState, saveNotifState,
   loadPlanner, nearestExam, countdownLabel, computeMyPoints,
 } from './plus-core.js';
+import {
+  ACCENTS, accentName, loadAccent, saveAccent, applyAccent,
+  isFavorite, toggleFavorite, loadDaily, dayKey, recentActivity, resultShareText,
+} from './elegance-core.js';
 
 // Plus bundle pages are lazy so entry stays fast.
 const NotificationsPage = lazy(() => import('./plus.jsx').then((m) => ({ default: m.NotificationsPage })));
 const PlannerPage = lazy(() => import('./plus.jsx').then((m) => ({ default: m.PlannerPage })));
 const LeaderboardPage = lazy(() => import('./plus.jsx').then((m) => ({ default: m.LeaderboardPage })));
 const SearchPage = lazy(() => import('./plus.jsx').then((m) => ({ default: m.SearchPage })));
+const FavoritesPage = lazy(() => import('./elegance.jsx').then((m) => ({ default: m.FavoritesPage })));
+const DailyChallengePage = lazy(() => import('./elegance.jsx').then((m) => ({ default: m.DailyChallengePage })));
 import { LANGS, t } from './i18n.js';
 import * as AI from './ai.js';
 import { Icon, IconTile } from './icons.jsx';
@@ -46,6 +52,7 @@ export default function App() {
   const [page, setPage] = useState('home');
   const [lang, setLang] = useState(localStorage.getItem('segc_lang') || 'ar');
   const [theme, setTheme] = useState(localStorage.getItem('segc_theme') || 'light');
+  const [accent, setAccentRaw] = useState(() => loadAccent(null));
   const [selModule, setSelModule] = useState(null);
   const [selDept, setSelDept] = useState(null);
   const [selSpec, setSelSpec] = useState(null);
@@ -116,6 +123,9 @@ export default function App() {
   }, []);
 
   const student = db.session ? db.students.find((s) => s.id === db.session.studentId && s.active !== false) : null;
+  useEffect(() => { applyAccent(accent); }, [accent]);
+  useEffect(() => { if (student?.username) setAccentRaw(loadAccent(student.username)); }, [student?.username]);
+  const setAccent = (id) => { setAccentRaw(saveAccent(student?.username, id)); };
   const universities = [...UNIVERSITIES, ...db.customUniversities];
   const modules = useMemo(() => {
     const deleted = new Set(db.deletedModuleIds);
@@ -190,6 +200,7 @@ export default function App() {
     ['home', 'home', 'blue'], ['departments', 'graduation-cap', 'violet'], ['modules', 'books', 'sky'],
     ['lectures', 'mic', 'rose'], ['tests', 'clipboard-check', 'green'], ['library', 'landmark', 'gold'],
     ['notifications', 'bell-ring', 'gold'], ['planner', 'calendar', 'blue'], ['leaderboard', 'trophy', 'gold'],
+    ['daily', 'flame', 'gold'], ['favorites', 'heart', 'rose'],
     ['summaries', 'notebook', 'violet'], ['dhikr', 'tasbih', 'teal'],
     ['calculator', 'calculator', 'blue'], ['progress', 'chart', 'green'],
     ['focus', 'pomodoro', 'rose'], ['thesis', 'thesis', 'violet'],
@@ -322,7 +333,8 @@ export default function App() {
           <Home lang={lang} db={db} student={student} modules={modules} go={go} openModule={openModule}
             openDept={openDept} specialtiesOf={specialtiesOf} installEvt={installEvt} setInstallEvt={setInstallEvt}
             reminder={reminder} startQuickTest={startQuickTest} notifUnread={notif.unread}
-            shared={shared} summariesCount={summariesCount}
+            shared={shared} summariesCount={summariesCount} accent={accent} setAccent={setAccent}
+            lang2={lang} setNotice={setNotice}
             onSearch={(q) => { setSearchQuery(q); go('search'); }} />
         )}
         {page === 'departments' && <Departments modules={modules} openDept={openDept} specialtiesOf={specialtiesOf} />}
@@ -332,12 +344,13 @@ export default function App() {
         )}
         {page === 'specialty' && selDept && selSpec && (
           <SpecialtyPage deptId={selDept} spec={selSpec} modules={modules} questionsOf={questionsOf}
-            openModule={openModule} openDept={openDept} openModulesPreset={openModulesPreset} go={go} />
+            openModule={openModule} openDept={openDept} openModulesPreset={openModulesPreset} go={go}
+            student={student} setNotice={setNotice} />
         )}
         {page === 'modules' && (
           <Modules key={modulesPreset?.key || 'default'} preset={modulesPreset} lang={lang} modules={modules}
             universities={universities} specialtiesOf={specialtiesOf}
-            student={student} openModule={openModule} questionsOf={questionsOf} />
+            student={student} openModule={openModule} questionsOf={questionsOf} setNotice={setNotice} />
         )}
         {page === 'module' && selModule && (
           <ModuleDetail mod={selModule} db={db} update={update} student={student} questionsOf={questionsOf}
@@ -360,6 +373,13 @@ export default function App() {
           )}
           {page === 'leaderboard' && (
             <LeaderboardPage db={db} student={student} shared={shared} summariesCount={summariesCount} go={go} />
+          )}
+          {page === 'favorites' && (
+            <FavoritesPage student={student} modules={modules} openModule={openModule} go={go} setNotice={setNotice} />
+          )}
+          {page === 'daily' && (
+            <DailyChallengePage db={db} update={update} student={student} modules={modules}
+              questionsOf={questionsOf} go={go} setNotice={setNotice} />
           )}
           {page === 'search' && (
             <SearchPage key={searchQuery} modules={modules} shared={shared} summaries={loadSummaries()}
@@ -391,7 +411,7 @@ export default function App() {
         {page === 'account' && (
           <Account db={db} update={update} student={student} universities={universities}
             specialtiesOf={specialtiesOf} setNotice={setNotice} shared={shared}
-            summariesCount={summariesCount} go={go} />
+            summariesCount={summariesCount} go={go} accent={accent} setAccent={setAccent} lang={lang} />
         )}
         {page === 'admin' && (
           <Admin db={db} update={update} student={student} modules={modules} universities={universities}
@@ -400,7 +420,7 @@ export default function App() {
       </main>
 
       <nav className="bottomnav">
-        {nav.filter(([id]) => !['summaries', 'dhikr', 'calculator', 'progress', 'focus', 'thesis', 'scan', 'accessibility', 'shared', 'notifications', 'planner', 'leaderboard'].includes(id)).map(([id, ico, tone]) => (
+        {nav.filter(([id]) => !['summaries', 'dhikr', 'calculator', 'progress', 'focus', 'thesis', 'scan', 'accessibility', 'shared', 'notifications', 'planner', 'leaderboard', 'favorites'].includes(id)).map(([id, ico, tone]) => (
           <button key={id} className={navActive(id) ? 'active' : ''} onClick={() => { if (id === 'modules') setModulesPreset(null); go(id); }}>
             <IconTile name={ico} tone={tone} size={34} />{t(lang, id)}
           </button>
@@ -410,7 +430,69 @@ export default function App() {
   );
 }
 
-function Home({ lang, db, student, modules, go, openModule, openDept, specialtiesOf, installEvt, setInstallEvt, reminder, startQuickTest, notifUnread, shared, summariesCount, onSearch }) {
+
+// ---- Accent color picker (per-user, instant, dark/light compatible) ----
+function AccentPicker({ accent, setAccent, lang, compact }) {
+  return (
+    <div className={compact ? 'accent-picker compact' : 'accent-picker'} role="radiogroup" aria-label="لون التطبيق">
+      {ACCENTS.map((a) => (
+        <button key={a.id} type="button" role="radio" aria-checked={accent === a.id}
+          className={`accent-swatch ${accent === a.id ? 'active' : ''}`}
+          title={accentName(a, lang)} aria-label={accentName(a, lang)}
+          onClick={() => setAccent(a.id)}>
+          <span className="accent-dot" style={{ background: a.swatch }} />
+          {!compact && <span>{accentName(a, lang)}</span>}
+          {accent === a.id && <Icon name="check" size={15} />}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// ---- Favorite toggle (module / lesson / shared item) ----
+function FavButton({ student, item, setNotice, small }) {
+  const [fav, setFav] = useState(() => isFavorite(student?.username, item.type, item.id));
+  if (!student) return null;
+  return (
+    <button type="button" className={`btn ghost ${small ? 'small' : ''} fav-btn ${fav ? 'is-fav' : ''}`}
+      aria-pressed={fav} aria-label={fav ? 'حذف من المفضلة' : 'إضافة إلى المفضلة'}
+      title={fav ? 'في المفضلة' : 'أضف إلى المفضلة'}
+      onClick={() => {
+        toggleFavorite(student.username, item);
+        setFav(!fav);
+        if (setNotice) setNotice(!fav ? 'أُضيف إلى المفضلة.' : 'حُذف من المفضلة.');
+      }}>
+      <Icon name="heart" size={16} /> {fav ? 'في المفضلة' : 'المفضلة'}
+    </button>
+  );
+}
+
+// ---- «آخر نشاطي» recent activity list ----
+function RecentActivity({ db, student, shared, summaries, go, limit = 6 }) {
+  const items = recentActivity(db, student, shared, summaries, limit);
+  if (!items.length) {
+    return (
+      <div className="card empty-state">
+        <IconTile name="chart" tone="green" size={48} />
+        <h3>لا نشاط بعد</h3>
+        <p className="muted">ابدأ اختباراً أو انشر ملفاً أو اكتب ملخصاً وسيظهر نشاطك هنا.</p>
+      </div>
+    );
+  }
+  return (
+    <div className="card activity-card">
+      {items.map((i) => (
+        <button key={i.id} type="button" className="activity-row" onClick={() => go(i.page)}>
+          <IconTile name={i.icon} tone={i.tone} size={40} />
+          <span className="activity-text"><b>{i.title}</b><small>{i.sub}</small></span>
+          <span className="muted activity-date">{new Date(i.at).toLocaleDateString('ar-DZ')}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Home({ lang, db, student, modules, go, openModule, openDept, specialtiesOf, installEvt, setInstallEvt, reminder, startQuickTest, notifUnread, shared, summariesCount, onSearch, accent, setAccent, setNotice }) {
   const [homeQuery, setHomeQuery] = useState('');
   const nearest = nearestExam(loadPlanner().exams);
   const myPoints = student ? computeMyPoints(db, student, shared, summariesCount) : null;
@@ -479,6 +561,26 @@ function Home({ lang, db, student, modules, go, openModule, openDept, specialtie
           <Icon name="chevron-left" size={22} />
         </button>
       </div>
+      <div className="grid" style={{ marginBottom: 16 }}>
+        <button type="button" className="card feature-tile" onClick={() => go('daily')}>
+          <IconTile name="flame" tone="gold" size={56} />
+          <span><b>تحدي اليوم</b>
+            <small>{(() => { const d = loadDaily(student?.username); return d.lastDay === dayKey()
+              ? `أنجزت تحدي اليوم (${d.history?.[dayKey()] ?? '—'}/20) • سلسلة ${d.streak} يوم. عد غداً`
+              : `10 أسئلة من تخصصك اليوم • سلسلتك ${d.streak} يوم متتالٍ. أكمله واجمع النقاط`; })()}</small></span>
+          <Icon name="chevron-left" size={22} />
+        </button>
+        <button type="button" className="card feature-tile" onClick={() => go('favorites')}>
+          <IconTile name="heart" tone="rose" size={56} />
+          <span><b>المفضلة</b><small>مقاييسك ودروسك وملفات زملائك المحفوظة بالقلب في مكان واحد</small></span>
+          <Icon name="chevron-left" size={22} />
+        </button>
+        <div className="card feature-tile accent-card">
+          <IconTile name="sparkles" tone="violet" size={56} />
+          <span><b>لون التطبيق</b><small>اختر لونك المفضل ويتغير التطبيق كاملاً فوراً</small>
+            <AccentPicker accent={accent} setAccent={setAccent} lang={lang} compact /></span>
+        </div>
+      </div>
       <StudyReminderCard reminder={reminder} startQuickTest={startQuickTest} />
       <div className="grid" style={{ marginBottom: 16 }}>
         <button type="button" className="card feature-tile" onClick={() => go('shared')}>
@@ -511,7 +613,10 @@ function Home({ lang, db, student, modules, go, openModule, openDept, specialtie
           </button>
         ))}
       </div>
-      <div className="grid" style={{ marginBottom: 16 }}>
+      <div className="section-head"><h2>آخر نشاطي</h2>
+        <button type="button" className="btn ghost small" onClick={() => go('account')}>حسابي</button></div>
+      <RecentActivity db={db} student={student} shared={shared} summaries={loadSummaries()} go={go} />
+      <div className="grid" style={{ margin: '16px 0' }}>
         <div className="card stat"><IconTile name="books" tone="blue" size={44} /><b>{modules.length}</b>مقياساً</div>
         <div className="card stat"><IconTile name="clipboard-check" tone="green" size={44} /><b>{modules.length * 50}+</b>سؤال QCM</div>
         <div className="card stat"><IconTile name="graduation-cap" tone="violet" size={44} /><b>42</b>تخصصاً ومساراً</div>
@@ -522,9 +627,14 @@ function Home({ lang, db, student, modules, go, openModule, openDept, specialtie
         {myModules.map((m) => (
           <div className="card" key={m.id}>
             <span className="chip">{m.level}</span><span className="chip">{m.semester}</span>
+            <span className="chip green">50 سؤالاً</span>
             <h3>{m.name}</h3>
             <p className="muted">{deptName(m.deptId)} • {m.specialty}</p>
-            <button className="btn small" onClick={() => openModule(m)}>فتح المقياس</button>
+            <div className="row">
+              <button className="btn small" onClick={() => openModule(m)}>فتح المقياس</button>
+              <FavButton student={student} setNotice={setNotice} small
+                item={{ type: 'module', id: m.id, moduleId: m.id, title: m.name, subtitle: `${deptName(m.deptId)} • ${m.specialty} • ${m.level} ${m.semester}` }} />
+            </div>
           </div>
         ))}
       </div>
@@ -705,7 +815,7 @@ function DepartmentPage({ deptId, modules, specialtiesOf, openDept, openSpecialt
   );
 }
 
-function SpecialtyPage({ deptId, spec, modules, questionsOf, openModule, openDept, openModulesPreset, go }) {
+function SpecialtyPage({ deptId, spec, modules, questionsOf, openModule, openDept, openModulesPreset, go, student, setNotice }) {
   const dept = DEPARTMENTS.find((d) => d.id === deptId);
   const [semester, setSemester] = useState('');
   const all = modules.filter((m) => m.deptId === deptId && m.level === spec.level && m.specialty === spec.name);
@@ -737,9 +847,14 @@ function SpecialtyPage({ deptId, spec, modules, questionsOf, openModule, openDep
         {list.map((m) => (
           <div className="card" key={m.id}>
             <span className="chip">{m.level}</span><span className="chip">{m.semester}</span><span className="chip amber">{m.type}</span>
+            <span className="chip green">50 سؤالاً</span>
             <h3>{m.name}</h3>
-            <p className="muted">{deptName(m.deptId)} • {m.specialty}<br />بنك الأسئلة: {questionsOf(m).length} سؤالاً على الأقل</p>
-            <button className="btn small" onClick={() => openModule(m)}>فتح المقياس</button>
+            <p className="muted">{deptName(m.deptId)} • {m.specialty}<br />بنك الأسئلة: 50 سؤال QCM كاملة لكل مقياس</p>
+            <div className="row">
+              <button className="btn small" onClick={() => openModule(m)}>فتح المقياس</button>
+              <FavButton student={student} setNotice={setNotice} small
+                item={{ type: 'module', id: m.id, moduleId: m.id, title: m.name, subtitle: `${deptName(m.deptId)} • ${m.specialty} • ${m.level} ${m.semester}` }} />
+            </div>
           </div>
         ))}
       </div>
@@ -748,7 +863,7 @@ function SpecialtyPage({ deptId, spec, modules, questionsOf, openModule, openDep
   );
 }
 
-function Modules({ preset, lang, modules, universities, specialtiesOf, student, openModule, questionsOf }) {
+function Modules({ preset, lang, modules, universities, specialtiesOf, student, openModule, questionsOf, setNotice }) {
   const [uni, setUni] = useState(student?.university || universities[0]);
   const [level, setLevel] = useState(preset?.level || student?.level || '1L');
   const [deptId, setDeptId] = useState(preset?.deptId || student?.deptId || 'econ');
@@ -788,9 +903,14 @@ function Modules({ preset, lang, modules, universities, specialtiesOf, student, 
         {list.map((m) => (
           <div className="card" key={m.id}>
             <span className="chip">{m.level}</span><span className="chip">{m.semester}</span><span className="chip amber">{m.type}</span>
+            <span className="chip green">50 سؤالاً</span>
             <h3>{m.name}</h3>
-            <p className="muted">{deptName(m.deptId)} • {m.specialty}<br />بنك الأسئلة: {questionsOf(m).length} سؤالاً على الأقل</p>
-            <button className="btn small" onClick={() => openModule(m)}>فتح المقياس</button>
+            <p className="muted">{deptName(m.deptId)} • {m.specialty}<br />بنك الأسئلة: 50 سؤال QCM كاملة لكل مقياس</p>
+            <div className="row">
+              <button className="btn small" onClick={() => openModule(m)}>فتح المقياس</button>
+              <FavButton student={student} setNotice={setNotice} small
+                item={{ type: 'module', id: m.id, moduleId: m.id, title: m.name, subtitle: `${deptName(m.deptId)} • ${m.specialty} • ${m.level} ${m.semester}` }} />
+            </div>
           </div>
         ))}
       </div>
@@ -918,7 +1038,9 @@ function ModuleDetail({ mod, db, update, student, questionsOf, go, setTestModule
         <span className="chip">{deptName(mod.deptId)}</span>
         <span className="chip">{mod.specialty}</span>
         <span className="chip amber">{mod.type}</span>
-        <span className="chip green">{questions.length} سؤال QCM</span>
+        <span className="chip green">50 سؤالاً QCM</span>
+        <FavButton student={student} setNotice={setNotice} small
+          item={{ type: 'module', id: mod.id, moduleId: mod.id, title: mod.name, subtitle: `${deptName(mod.deptId)} • ${mod.specialty} • ${mod.level} ${mod.semester}` }} />
       </div>
       <div className="tabs">
         {tabs.map(([id, label]) => (
@@ -946,7 +1068,11 @@ function ModuleDetail({ mod, db, update, student, questionsOf, go, setTestModule
             <div className="card" key={l.id}>
               <h3>{l.title}</h3><p className="muted">{l.summary}</p>
               <ul>{(l.concepts || []).map((c) => <li key={c.term}><b>{c.term}:</b> {c.def}</li>)}</ul>
-              <ReadButton text={() => `${l.title}. ${l.summary}. ${(l.concepts || []).map((c) => `${c.term}: ${c.def}`).join('. ')}`} />
+              <div className="row">
+                <ReadButton text={() => `${l.title}. ${l.summary}. ${(l.concepts || []).map((c) => `${c.term}: ${c.def}`).join('. ')}`} />
+                <FavButton student={student} setNotice={setNotice} small
+                  item={{ type: 'lesson', id: l.id, moduleId: mod.id, title: l.title, subtitle: mod.name }} />
+              </div>
             </div>
           ))}
         </div>
@@ -1262,6 +1388,18 @@ function Tests({ db, update, student, modules, questionsOf, presetModule, quickT
             <p className="muted">أجبت صحيحاً عن {result.correct} من {result.total} سؤالاً في {Math.floor(result.seconds / 60)} دقيقة و{result.seconds % 60} ثانية. حُفظت نتيجتك في حسابك.</p>
             <div className="row" style={{ justifyContent: 'center' }}>
               <button className="btn" onClick={() => { setSession(null); setResult(null); setSessionMode(''); }}>اختبار جديد</button>
+              <button className="btn secondary" onClick={async () => {
+                const text = resultShareText(student, result);
+                try {
+                  if (navigator.share) await navigator.share({ title: 'نتيجتي في SEGC', text });
+                  else { await navigator.clipboard.writeText(text); setNotice('نُسخت نتيجتك، الصقها أين تشاء.'); }
+                } catch { /* cancelled */ }
+              }}><Icon name="share" size={17} /> شارك نتيجتك</button>
+              <button className="btn ghost" onClick={() => {
+                const w = window.open('', '_blank'); if (!w) return;
+                w.document.write(`<html dir="rtl" lang="ar"><head><title>بطاقة نتيجتي — SEGC</title><style>body{font-family:Tahoma,sans-serif;text-align:center;padding:48px;color:#12233f}.card{border:3px solid #0b53c4;border-radius:24px;padding:40px;max-width:520px;margin:auto}h1{color:#0b53c4}.score{font-size:64px;font-weight:800;color:#0b53c4}</style></head><body><div class="card"><h1>SEGC</h1><p>${student.name} (@${student.username})</p><p>${result.moduleName}</p><div class="score">${result.score20} / 20</div><p>${result.correct} إجابة صحيحة من ${result.total}</p><p>https://is.gd/segcomarapp</p></div><script>window.print()<\/script></body></html>`);
+                w.document.close();
+              }}><Icon name="printer" size={17} /> بطاقة النتيجة</button>
               <button className="btn secondary" onClick={startQuick}><Icon name="target" size={18} /> اختبر نفسك مرة أخرى</button>
             </div>
           </div>
@@ -1624,7 +1762,7 @@ function Community({ db, update, student, modules, universities, specialtiesOf, 
   );
 }
 
-function Account({ db, update, student, universities, specialtiesOf, setNotice, shared, summariesCount, go }) {
+function Account({ db, update, student, universities, specialtiesOf, setNotice, shared, summariesCount, go, accent, setAccent, lang }) {
   const myPoints = computeMyPoints(db, student, shared, summariesCount || 0);
   const [form, setForm] = useState({
     name: student.name || '', university: student.university || universities[0],
@@ -1679,6 +1817,13 @@ function Account({ db, update, student, universities, specialtiesOf, setNotice, 
           عرض ترتيب الطلبة
         </button>
       </div>
+      <div className="card" style={{ marginTop: 14 }}>
+        <h3 className="icon-title"><IconTile name="sparkles" tone="violet" size={40} /> لون التطبيق</h3>
+        <p className="muted">اختر لونك المفضل، يتغير التطبيق كاملاً فوراً ويُحفظ لحسابك، ويعمل مع الوضع النهاري والليلي.</p>
+        <AccentPicker accent={accent} setAccent={setAccent} lang={lang} />
+      </div>
+      <div className="section-head"><h2>آخر نشاطي</h2></div>
+      <RecentActivity db={db} student={student} shared={shared} summaries={loadSummaries()} go={go} limit={8} />
       <div className="card" style={{ marginTop: 14 }}>
         <h3>تعديل الملف الدراسي</h3>
         <label>اسم المستخدم (لا يتغير)</label>

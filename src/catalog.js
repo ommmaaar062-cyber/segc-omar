@@ -274,6 +274,7 @@ export function generateQuestions(mod, count = 50) {
   const concepts = shuffle([...(CONCEPTS[mod.deptId] || []), ...CONCEPTS.general], rand);
   const chapters = moduleChapters(mod);
   const questions = [];
+  const seenTexts = new Set();
   const quantitative = /رياضيات|إحصاء|محاسبة|مالية|اقتصاد|جباية|قياسي|تكاليف|تمويل/.test(mod.name);
   let n = 0;
   const makeOptions = (correct, pool) => {
@@ -301,7 +302,12 @@ export function generateQuestions(mod, count = 50) {
       const a = 20 + Math.floor(rand() * 180);
       const pct = [5, 10, 15, 20, 25][Math.floor(rand() * 5)];
       const ans = Math.round(a * (1 + pct / 100));
-      const opts = shuffle([ans, Math.round(a * (1 - pct / 100)), a + pct, Math.round(a * pct / 100)], rand);
+      // Guarantee 4 distinct numeric options (rounding can collide).
+      const raw = [ans, Math.round(a * (1 - pct / 100)), a + pct, Math.round(a * pct / 100)];
+      for (let i = 1; i < raw.length; i++) {
+        while (raw.slice(0, i).includes(raw[i]) || raw[i] === ans) raw[i] += 7;
+      }
+      const opts = shuffle(raw, rand);
       q = {
         text: `إذا كانت قيمة مؤشر في ${mod.name} تساوي ${a} ثم ارتفعت بنسبة ${pct}%، فما قيمتها الجديدة؟`,
         options: opts.map(String), correctIndex: opts.indexOf(ans),
@@ -322,6 +328,10 @@ export function generateQuestions(mod, count = 50) {
         options, correctIndex, explanation: `التعريف الأدق: ${def}.`,
       };
     }
+    // Guarantee unique question text and 4 unique options within the module:
+    // on collision, skip this candidate and generate the next variant.
+    if (seenTexts.has(q.text) || new Set(q.options).size !== 4) { n++; continue; }
+    seenTexts.add(q.text);
     questions.push({ id: `${mod.id}-q${questions.length + 1}`, number: questions.length + 1, chapter, difficulty, ...q });
     n++;
   }

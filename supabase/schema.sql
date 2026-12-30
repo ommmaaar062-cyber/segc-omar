@@ -2,12 +2,20 @@
 -- Run this whole file in Supabase Dashboard > SQL Editor > New query > Run.
 -- Then create a public Storage bucket named: segc-files
 -- (Dashboard > Storage > New bucket > name "segc-files" > Public bucket ON)
+--
+-- LOGIN IS USERNAME + PASSWORD ONLY (no email for students):
+-- The app maps each username internally to a synthetic address
+-- username@users.segc.app for Supabase Auth; students never see or use it.
+-- REQUIRED Auth setting: Dashboard > Authentication > Providers > Email >
+-- turn "Confirm email" OFF (otherwise synthetic addresses cannot confirm).
+-- Do NOT enable Google or any other provider for this app.
 
 create extension if not exists pgcrypto;
 
 -- ============ Profiles (student accounts) ============
 create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
+  username text not null default '',
   name text not null default '',
   email text not null default '',
   university text default '',
@@ -123,6 +131,45 @@ create table if not exists public.notifications (
   created_at timestamptz not null default now()
 );
 
+
+-- ============ Shared student files & lessons («ملفات ودروس الطلبة») ============
+create table if not exists public.shared_items (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  kind text not null default 'محاضرة'
+    check (kind in ('محاضرة','ملخص','تمرين','موضوع امتحان','حل','كتاب','أخرى')),
+  description text default '', body text default '',
+  file_name text default '', mime text default '', size bigint default 0,
+  url text default '', storage_path text default '',
+  module_id text default '', module_name text default '',
+  university text default '', dept_id text default '', specialty text default '',
+  level text default '', semester text default '',
+  publisher_id uuid not null references public.profiles(id) on delete cascade,
+  publisher_username text default '', publisher_name text default '',
+  created_at timestamptz not null default now()
+);
+create table if not exists public.shared_likes (
+  id uuid primary key default gen_random_uuid(),
+  item_id uuid not null references public.shared_items(id) on delete cascade,
+  student_id uuid not null references public.profiles(id) on delete cascade,
+  unique (item_id, student_id)
+);
+create table if not exists public.shared_comments (
+  id uuid primary key default gen_random_uuid(),
+  item_id uuid not null references public.shared_items(id) on delete cascade,
+  author_id uuid not null references public.profiles(id) on delete cascade,
+  author_username text default '', author_name text default '',
+  body text not null, created_at timestamptz not null default now()
+);
+create table if not exists public.shared_reports (
+  id uuid primary key default gen_random_uuid(),
+  item_id uuid references public.shared_items(id) on delete cascade,
+  title text default '', reported_by uuid references public.profiles(id),
+  status text default 'جديد', created_at timestamptz not null default now()
+);
+create index if not exists shared_items_created_idx on public.shared_items (created_at desc);
+create index if not exists shared_items_dept_idx on public.shared_items (dept_id, specialty, module_id);
+
 -- ============ Row Level Security ============
 alter table public.profiles enable row level security;
 alter table public.universities enable row level security;
@@ -141,6 +188,18 @@ alter table public.likes enable row level security;
 alter table public.saved_items enable row level security;
 alter table public.reports enable row level security;
 alter table public.notifications enable row level security;
+alter table public.shared_items enable row level security;
+alter table public.shared_likes enable row level security;
+alter table public.shared_comments enable row level security;
+alter table public.shared_reports enable row level security;
+
+-- Username column for projects created before username login + uniqueness
+alter table public.profiles add column if not exists username text not null default '';
+update public.profiles
+  set username = lower(split_part(email, '@', 1))
+  where (username is null or username = '') and email <> '';
+create unique index if not exists profiles_username_unique
+  on public.profiles (lower(username)) where username <> '';
 
 create or replace function public.is_admin()
 returns boolean language sql stable security definer as $$
@@ -218,9 +277,50 @@ create policy "reports insert" on public.reports for insert with check (auth.uid
 drop policy if exists "reports admin" on public.reports;
 create policy "reports admin" on public.reports for all using (public.is_admin()) with check (public.is_admin());
 
+
+-- Shared files & lessons: signed-in students read all, publish as themselves,
+-- delete only their own (admins delete any). Likes/comments/saves/reports alike.
+drop policy if exists "shared read" on public.shared_items;
+create policy "shared read" on public.shared_items for select
+  using (auth.uid() is not null);
+drop policy if exists "shared insert own" on public.shared_items;
+create policy "shared insert own" on public.shared_items for insert
+  with check (auth.uid() = publisher_id);
+drop policy if exists "shared update own or admin" on public.shared_items;
+create policy "shared update own or admin" on public.shared_items for update
+  using (auth.uid() = publisher_id or public.is_admin())
+  with check (auth.uid() = publisher_id or public.is_admin());
+drop policy if exists "shared delete own or admin" on public.shared_items;
+create policy "shared delete own or admin" on public.shared_items for delete
+  using (auth.uid() = publisher_id or public.is_admin());
+
+drop policy if exists "shared likes read" on public.shared_likes;
+create policy "shared likes read" on public.shared_likes for select
+  using (auth.uid() is not null);
+drop policy if exists "shared likes own" on public.shared_likes;
+create policy "shared likes own" on public.shared_likes for all
+  using (auth.uid() = student_id) with check (auth.uid() = student_id);
+
+drop policy if exists "shared comments read" on public.shared_comments;
+create policy "shared comments read" on public.shared_comments for select
+  using (auth.uid() is not null);
+drop policy if exists "shared comments insert own" on public.shared_comments;
+create policy "shared comments insert own" on public.shared_comments for insert
+  with check (auth.uid() = author_id);
+drop policy if exists "shared comments delete own or admin" on public.shared_comments;
+create policy "shared comments delete own or admin" on public.shared_comments for delete
+  using (auth.uid() = author_id or public.is_admin());
+
+drop policy if exists "shared reports insert" on public.shared_reports;
+create policy "shared reports insert" on public.shared_reports for insert
+  with check (auth.uid() is not null);
+drop policy if exists "shared reports admin" on public.shared_reports;
+create policy "shared reports admin" on public.shared_reports for all
+  using (public.is_admin()) with check (public.is_admin());
+
 -- Storage policies for bucket "segc-files" (create the bucket first, public)
--- insert into storage.buckets (id, name, public) values ('segc-files','segc-files', true)
---   on conflict (id) do nothing;
+insert into storage.buckets (id, name, public) values ('segc-files','segc-files', true)
+  on conflict (id) do update set public = true;
 drop policy if exists "segc files public read" on storage.objects;
 create policy "segc files public read" on storage.objects for select
   using (bucket_id = 'segc-files');
@@ -228,8 +328,16 @@ drop policy if exists "segc files student upload" on storage.objects;
 create policy "segc files student upload" on storage.objects for insert
   with check (bucket_id = 'segc-files' and auth.uid() is not null);
 drop policy if exists "segc files admin delete" on storage.objects;
-create policy "segc files admin delete" on storage.objects for delete
-  using (bucket_id = 'segc-files' and public.is_admin());
+create policy "segc files delete own or admin" on storage.objects for delete
+  using (bucket_id = 'segc-files'
+    and (public.is_admin() or (storage.foldername(name))[1] = auth.uid()::text));
 
--- Make yourself admin after registering (replace the email):
--- update public.profiles set role = 'admin' where email = 'YOUR-EMAIL@example.com';
+-- Make yourself admin after registering (replace with YOUR username):
+-- update public.profiles set role = 'admin' where lower(username) = 'omar';
+
+-- Realtime (optional; app also refetches on focus): enable replication for
+-- shared_items / shared_likes / shared_comments in Dashboard > Database >
+-- Replication, or run:
+-- alter publication supabase_realtime add table public.shared_items;
+-- alter publication supabase_realtime add table public.shared_likes;
+-- alter publication supabase_realtime add table public.shared_comments;

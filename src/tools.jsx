@@ -444,7 +444,7 @@ export function CalculatorPage({ modules, student, setNotice }) {
 /* ================= متابعة التقدم ================= */
 const PROGRESS_KEY = 'segc_progress_v1';
 export function ProgressPage({ db, student, modules, go, openModule, startRedo }) {
-  const sid = student?.id || 'guest';
+  const sid = student.id;
   const attempts = useMemo(
     () => db.attempts.filter((a) => a.studentId === sid)
       .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt)),
@@ -532,10 +532,6 @@ export function ProgressPage({ db, student, modules, go, openModule, startRedo }
     <>
       <ToolHead icon="chart" tone="green" title="متابعة التقدم"
         desc="نسبة مراجعتك في كل مقياس، نتائج اختباراتك، والأسئلة التي أخطأت فيها لتُعيدها حتى تتقنها." />
-      {!student && (
-        <div className="notice">تتابع تقدمك كزائر على هذا الجهاز. أنشئ حساب طالب لحفظ نتائجك باسمك وتخصصك.
-          {' '}<button className="btn ghost small" onClick={() => go('account')}>إنشاء حساب</button></div>
-      )}
       <div className="grid" style={{ marginBottom: 16 }}>
         <div className="card stat progress-ring-card">
           <Ring percent={overall} label="تقدمك العام" />
@@ -1086,11 +1082,11 @@ export function ScanPage({ update, student, setNotice, go }) {
             size: blob.size, url: '', moduleId: '', moduleName: '',
             university: student?.university || '', deptId: student?.deptId || '',
             specialty: student?.specialty || '', level: student?.level || '', semester: '',
-            publisher: student?.name || 'زائر', publisherId: student?.id || 'guest',
+            publisher: student.name || student.username, publisherUsername: student.username, publisherId: student.id,
             createdAt: new Date().toISOString(),
           });
           d.saves.push({
-            id: uid(), studentId: student?.id || 'guest', itemType: 'file',
+            id: uid(), studentId: student.id, itemType: 'file',
             itemId: fileId, title: record.title,
           });
         });

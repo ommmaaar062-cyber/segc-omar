@@ -1,6 +1,7 @@
 // Data layer with two modes:
 //  1) Supabase mode — when VITE_SUPABASE_URL + VITE_SUPABASE_ANON_KEY are set:
-//     Supabase Auth (email/password + Google OAuth), Postgres, Storage.
+//     username + password only for students. Supabase Auth internally receives
+//     a synthetic address (username@users.segc.app) that is never shown.
 //  2) Local mode (default) — everything in localStorage/IndexedDB on this
 //     device, so the site works immediately with NO Muse login and no keys.
 //     Clearly labeled in the UI; data does not sync between devices/students.
@@ -15,6 +16,7 @@ const DB_KEY = 'segc_db_v1';
 const emptyDb = () => ({
   students: [], session: null, attempts: [], posts: [], comments: [], likes: [],
   saves: [], reports: [], books: [], files: [], notifications: [],
+  sharedItems: [], sharedLikes: [], sharedComments: [], sharedReports: [],
   customUniversities: [], customSpecialties: [], customModules: [], deletedModuleIds: [],
   customQuestions: [], deletedQuestionIds: [], customLessons: [], settings: {},
 });
@@ -23,7 +25,23 @@ export function loadDb() {
   try {
     const raw = localStorage.getItem(DB_KEY);
     if (!raw) return emptyDb();
-    return { ...emptyDb(), ...JSON.parse(raw) };
+    const db = { ...emptyDb(), ...JSON.parse(raw) };
+    // Migrate pre-username local accounts: derive username from email prefix.
+    const taken = new Set();
+    (db.students || []).forEach((st) => {
+      if (!st.username) {
+        let base = String(st.email || st.name || 'student').split('@')[0]
+          .toLowerCase().replace(/[^a-z0-9_.]/g, '').slice(0, 20);
+        if (base.length < 3) base = (base + 'student').slice(0, 20);
+        let candidate = base; let n = 2;
+        while (taken.has(candidate)) candidate = `${base.slice(0, 17)}${n++}`;
+        st.username = candidate;
+      }
+      st.username = String(st.username).toLowerCase();
+      taken.add(st.username);
+      if (!st.name) st.name = st.username;
+    });
+    return db;
   } catch { return emptyDb(); }
 }
 export function saveDb(db) {
@@ -37,13 +55,28 @@ async function hashPassword(password, salt) {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-// ---- Local-mode auth ----
-export async function localRegister(db, { name, email, password, university, level, deptId, specialty }) {
-  email = email.trim().toLowerCase();
-  if (db.students.some((s) => s.email === email)) throw new Error('هذا البريد مسجل من قبل. سجّل الدخول.');
+// ---- Username auth (no email shown to students) ----
+export const USERNAME_RE = /^[A-Za-z0-9_.]{3,20}$/;
+export function normalizeUsername(username) { return String(username || '').trim().toLowerCase(); }
+export function validateUsername(username) {
+  const u = normalizeUsername(username);
+  if (!USERNAME_RE.test(u)) throw new Error('اسم المستخدم يجب أن يكون من 3 إلى 20 حرفاً: حروف إنجليزية أو أرقام أو _ أو نقطة فقط.');
+  return u;
+}
+export function validatePassword(password) {
+  if (!password || password.length < 6) throw new Error('كلمة السر يجب أن تكون 6 أحرف على الأقل.');
+}
+export const syntheticEmail = (username) => `${normalizeUsername(username)}@users.segc.app`;
+
+export async function localRegister(db, { username, name, password, university, level, deptId, specialty }) {
+  username = validateUsername(username); validatePassword(password);
+  if (db.students.some((s) => normalizeUsername(s.username) === username)) {
+    throw new Error('اسم المستخدم هذا مستعمل من قبل. اختر اسماً آخر أو سجّل الدخول.');
+  }
   const salt = uid();
   const student = {
-    id: uid(), name, email, salt, passHash: await hashPassword(password, salt),
+    id: uid(), username, name: (name || '').trim() || username, salt,
+    passHash: await hashPassword(password, salt),
     university, level, deptId, specialty, avatar: '', role: 'student', active: true,
     createdAt: new Date().toISOString(),
   };
@@ -52,18 +85,19 @@ export async function localRegister(db, { name, email, password, university, lev
   saveDb(db);
   return student;
 }
-export async function localLogin(db, email, password) {
-  email = email.trim().toLowerCase();
-  const student = db.students.find((s) => s.email === email);
-  if (!student) throw new Error('لا يوجد حساب بهذا البريد.');
+export async function localLogin(db, username, password) {
+  username = validateUsername(username);
+  const student = db.students.find((s) => normalizeUsername(s.username) === username);
+  if (!student) throw new Error('لا يوجد حساب بهذا اسم المستخدم.');
   if (!student.active) throw new Error('هذا الحساب موقوف. اتصل بالإدارة.');
-  if ((await hashPassword(password, student.salt)) !== student.passHash) throw new Error('كلمة المرور غير صحيحة.');
+  if ((await hashPassword(password, student.salt)) !== student.passHash) throw new Error('كلمة السر غير صحيحة.');
   db.session = { studentId: student.id, token: uid() + uid() };
   saveDb(db);
   return student;
 }
 export async function localChangePassword(db, student, oldPass, newPass) {
-  if ((await hashPassword(oldPass, student.salt)) !== student.passHash) throw new Error('كلمة المرور الحالية غير صحيحة.');
+  validatePassword(newPass);
+  if ((await hashPassword(oldPass, student.salt)) !== student.passHash) throw new Error('كلمة السر الحالية غير صحيحة.');
   student.salt = uid();
   student.passHash = await hashPassword(newPass, student.salt);
   saveDb(db);
@@ -95,36 +129,112 @@ export async function getFileBlob(id) {
   });
 }
 
-// ---- Supabase-mode helpers ----
-export async function supabaseRegister({ name, email, password, university, level, deptId, specialty }) {
-  const { data, error } = await supabase.auth.signUp({ email, password });
-  if (error) throw error;
+// ---- Supabase-mode helpers (username mapped to synthetic email) ----
+function mapAuthError(error, registering) {
+  const msg = String(error?.message || '');
+  if (/already registered|already exists|duplicate/i.test(msg)) {
+    return new Error('اسم المستخدم هذا مستعمل من قبل. اختر اسماً آخر أو سجّل الدخول.');
+  }
+  if (/invalid login credentials/i.test(msg)) return new Error('اسم المستخدم أو كلمة السر غير صحيحة.');
+  if (/password/i.test(msg) && /least|short|weak/i.test(msg)) return new Error('كلمة السر يجب أن تكون 6 أحرف على الأقل.');
+  if (/email.*confirm|confirm.*email/i.test(msg)) {
+    return new Error('إعداد Supabase يحتاج إيقاف تأكيد البريد (Confirm email OFF) لأن الدخول باسم المستخدم فقط.');
+  }
+  return new Error(registering ? 'تعذر إنشاء الحساب. حاول مجدداً.' : 'تعذر تسجيل الدخول. حاول مجدداً.');
+}
+export async function supabaseRegister({ username, name, password, university, level, deptId, specialty }) {
+  username = validateUsername(username); validatePassword(password);
+  // Friendly pre-check (unique index in DB is the real guard).
+  const { data: existing } = await supabase.from('profiles').select('id').eq('username', username).maybeSingle();
+  if (existing) throw new Error('اسم المستخدم هذا مستعمل من قبل. اختر اسماً آخر أو سجّل الدخول.');
+  const { data, error } = await supabase.auth.signUp({
+    email: syntheticEmail(username), password,
+    options: { data: { username, name: (name || '').trim() || username } },
+  });
+  if (error) throw mapAuthError(error, true);
   const user = data.user;
-  if (user) {
-    await supabase.from('profiles').upsert({
-      id: user.id, name, email, university, level, dept_id: deptId, specialty, role: 'student', active: true,
-    });
+  if (!user) throw new Error('تعذر إنشاء الحساب. حاول مجدداً.');
+  if (!data.session) {
+    throw new Error('إعداد Supabase يحتاج إيقاف تأكيد البريد (Authentication > Providers > Email > Confirm email OFF) لأن الدخول باسم المستخدم فقط.');
+  }
+  const { error: pErr } = await supabase.from('profiles').upsert({
+    id: user.id, username, name: (name || '').trim() || username,
+    email: syntheticEmail(username), university, level, dept_id: deptId, specialty,
+    role: 'student', active: true,
+  });
+  if (pErr) {
+    if (/duplicate|unique/i.test(pErr.message || '')) throw new Error('اسم المستخدم هذا مستعمل من قبل. اختر اسماً آخر أو سجّل الدخول.');
+    throw pErr;
   }
   return user;
 }
-export async function supabaseLogin(email, password) {
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error) throw error;
-  return data.user;
-}
-export async function supabaseGoogleLogin() {
-  const { error } = await supabase.auth.signInWithOAuth({
-    provider: 'google',
-    options: { redirectTo: window.location.origin },
+export async function supabaseLogin(username, password) {
+  username = validateUsername(username);
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email: syntheticEmail(username), password,
   });
-  if (error) throw error;
+  if (error) throw mapAuthError(error, false);
+  return data.user;
 }
 export async function supabaseProfile(userId) {
   const { data } = await supabase.from('profiles').select('*').eq('id', userId).single();
   return data;
 }
+export function profileToStudent(profile) {
+  if (!profile) return null;
+  return {
+    id: profile.id, username: profile.username || String(profile.email || '').split('@')[0],
+    name: profile.name || profile.username || '', university: profile.university,
+    level: profile.level, deptId: profile.dept_id, specialty: profile.specialty,
+    role: profile.role, active: profile.active, avatar: profile.avatar || '',
+  };
+}
 export async function supabaseUploadFile(file, path) {
   const { error } = await supabase.storage.from('segc-files').upload(path, file, { upsert: true });
   if (error) throw error;
   return supabase.storage.from('segc-files').getPublicUrl(path).data.publicUrl;
+}
+export async function supabaseRemoveFile(path) {
+  if (path) await supabase.storage.from('segc-files').remove([path]);
+}
+
+// ---- Shared files & lessons (cloud) ----
+export const sharedRowToItem = (r) => ({
+  id: r.id, title: r.title, kind: r.kind, desc: r.description || '', body: r.body || '',
+  fileName: r.file_name || '', mime: r.mime || '', size: r.size || 0, url: r.url || '',
+  storagePath: r.storage_path || '', moduleId: r.module_id || '', moduleName: r.module_name || '',
+  university: r.university || '', deptId: r.dept_id || '', specialty: r.specialty || '',
+  level: r.level || '', semester: r.semester || '',
+  publisher: r.publisher_name || r.publisher_username || '', publisherUsername: r.publisher_username || '',
+  publisherId: r.publisher_id, createdAt: r.created_at, cloud: true,
+});
+export async function supabaseFetchShared() {
+  const [items, likes, comments] = await Promise.all([
+    supabase.from('shared_items').select('*').order('created_at', { ascending: false }).limit(300),
+    supabase.from('shared_likes').select('*'),
+    supabase.from('shared_comments').select('*').order('created_at', { ascending: true }),
+  ]);
+  if (items.error) throw items.error;
+  return {
+    items: (items.data || []).map(sharedRowToItem),
+    likes: (likes.data || []).map((l) => ({ id: l.id, itemId: l.item_id, studentId: l.student_id })),
+    comments: (comments.data || []).map((c) => ({
+      id: c.id, itemId: c.item_id, author: c.author_name, authorUsername: c.author_username,
+      authorId: c.author_id, body: c.body, createdAt: c.created_at,
+    })),
+  };
+}
+export async function supabaseInsertShared(item) {
+  const { data, error } = await supabase.from('shared_items').insert({
+    title: item.title, kind: item.kind, description: item.desc || '', body: item.body || '',
+    file_name: item.fileName || '', mime: item.mime || '', size: item.size || 0,
+    url: item.url || '', storage_path: item.storagePath || '',
+    module_id: item.moduleId || '', module_name: item.moduleName || '',
+    university: item.university || '', dept_id: item.deptId || '', specialty: item.specialty || '',
+    level: item.level || '', semester: item.semester || '',
+    publisher_id: item.publisherId, publisher_username: item.publisherUsername || '',
+    publisher_name: item.publisher || '',
+  }).select().single();
+  if (error) throw error;
+  return sharedRowToItem(data);
 }

@@ -3,7 +3,8 @@
 منصة تعليمية رقمية لطلبة العلوم الاقتصادية والتجارية وعلوم التسيير والمحاسبة والمالية في الجزائر:
 مقاييس من 1L إلى M2، محاضرات وملخصات، بنك أسئلة QCM (50 سؤالاً على الأقل لكل مقياس)، اختبارات مصححة
 تلقائياً من 20، مكتبة جامعية ومكتبة شخصية، مجتمع طلابي، رفع ملفات وقارئ PDF، مساعد ذكاء اصطناعي،
-حسابات طلبة خاصة بـ SEGC، ولوحة إدارة مع استيراد الأسئلة من Excel/CSV.
+حسابات طلبة خاصة بـ SEGC (**اسم مستخدم وكلمة سر فقط، دون بريد** — الدخول إجباري قبل استعمال التطبيق)،
+قسم **ملفات ودروس الطلبة** لمشاركة المحاضرات والملخصات والملفات بين الطلبة، ولوحة إدارة مع استيراد الأسئلة من Excel/CSV.
 
 **هذه النسخة مستقلة تماماً عن Muse AI**: الطالب يفتح الرابط من المتصفح ويثبّته على هاتفه (PWA)
 ويسجّل بحساب SEGC فقط، دون أي تسجيل دخول إلى Muse.
@@ -42,46 +43,56 @@ npm run preview  # معاينة بناء الإنتاج
 Vercel → المشروع → **Settings → Domains → Add**، أدخل نطاقك (مثل `segc.dz` أو `app.segc.dz`)
 واتبع تعليمات DNS التي يعرضها Vercel عند مسجّل النطاق. شهادة HTTPS تُفعّل تلقائياً.
 
-## 3) ربط Supabase (حسابات وبيانات سحابية مشتركة بين كل الطلبة)
+## 3) ربط Supabase (حسابات ومشاركة سحابية بين كل الطلبة)
 
-بدون Supabase يعمل الموقع في **الوضع المحلي**: كل طالب يرى بيانات جهازه فقط.
-لمنصة حقيقية مشتركة، اربط Supabase (مجاني للبداية):
+بدون Supabase يعمل التطبيق في **الوضع المحلي**: بوابة الدخول والمشاركة تعملان، لكن على جهاز واحد فقط.
+لمنصة حقيقية يتشارك فيها الطلبة الملفات والدروس من كل الأجهزة، اربط Supabase (مجاني للبداية):
 
 1. ادخل إلى https://supabase.com وأنشئ حساباً ومشروعاً جديداً (اختر منطقة قريبة، مثلاً أوروبا).
+   احفظ كلمة سر قاعدة البيانات التي تختارها عند إنشاء المشروع.
 2. **SQL Editor → New query**: الصق محتوى ملف `supabase/schema.sql` كاملاً واضغط **Run**.
-   ينشئ الجداول (profiles, universities, departments, specialties, modules, lessons, questions,
-   attempts, books, files, posts, comments, likes, saved_items, reports, notifications)
-   وسياسات الأمان RLS وسياسات التخزين.
-3. **Storage → New bucket**: الاسم `segc-files`، وفعّل **Public bucket**.
+   ينشئ الجداول (profiles باسم مستخدم فريد، shared_items وshared_likes وshared_comments
+   وshared_reports لمشاركات الطلبة، وبقية جداول الكتالوج والنشاط) وسياسات الأمان RLS،
+   وينشئ أيضاً حاوية التخزين العامة `segc-files` وسياساتها.
+   تحقق في **Storage** أن حاوية `segc-files` موجودة ومفعّلة كـ **Public**؛ إن لم توجد:
+   **Storage → New bucket**، الاسم `segc-files`، وفعّل **Public bucket**.
+3. **مهم — إيقاف تأكيد البريد**: الدخول باسم المستخدم وكلمة السر فقط، دون بريد.
+   التطبيق يحوّل اسم المستخدم داخلياً إلى عنوان اصطناعي `username@users.segc.app`
+   لا يراه الطالب أبداً، لذلك يجب إيقاف التأكيد:
+   **Authentication → Providers → Email** → أوقف **Confirm email** → **Save**.
+   لا تفعّل Google أو أي مزوّد آخر؛ لا يوجد زر Google في التطبيق.
 4. **Project Settings → API**: انسخ `Project URL` و`anon public key`.
-5. في Vercel: **Settings → Environment Variables** أضف:
-   - `VITE_SUPABASE_URL` = رابط المشروع
-   - `VITE_SUPABASE_ANON_KEY` = المفتاح العام anon
-   ثم **Redeploy** (Deployments → آخر نشر → Redeploy).
-   محلياً: انسخ `.env.example` إلى `.env` وضع القيم نفسها.
-6. سجّل حسابك في المنصة، ثم اجعل نفسك مديراً من SQL Editor:
+5. ضع القيمتين في بيئة البناء ثم أعد النشر:
+   - **GitHub Pages (النشر الحالي)**: في مستودع GitHub اذهب إلى
+     **Settings → Secrets and variables → Actions**:
+     - تبويب **Variables** → **New repository variable**:
+       الاسم `VITE_SUPABASE_URL` والقيمة رابط المشروع.
+     - تبويب **Secrets** → **New repository secret**:
+       الاسم `VITE_SUPABASE_ANON_KEY` والقيمة المفتاح العام anon.
+     ملف `.github/workflows/deploy.yml` يقرأهما تلقائياً عند البناء.
+     ثم **Actions → Deploy SEGC to GitHub Pages → Run workflow** (أو ادفع أي تعديل).
+   - **Vercel**: **Settings → Environment Variables** أضف الاسمين نفسهما ثم **Redeploy**.
+   - **محلياً**: انسخ `.env.example` إلى `.env` وضع القيم نفسها.
+6. افتح التطبيق، أنشئ حسابك باسم مستخدم وكلمة سر، ثم اجعل نفسك مديراً من SQL Editor
+   (استبدل `omar` باسم المستخدم تاعك):
    ```sql
-   update public.profiles set role = 'admin' where email = 'بريدك@example.com';
+   update public.profiles set role = 'admin' where lower(username) = 'omar';
    ```
+7. (اختياري) التحديث الفوري للمشاركات: فعّل Realtime لجداول `shared_items`
+   و`shared_likes` و`shared_comments` من **Database → Replication**،
+   أو شغّل أسطر `alter publication` المعلّقة في آخر `supabase/schema.sql`.
+   دون ذلك، تتحدث المشاركات عند فتح القسم أو عودة التطبيق للواجهة.
 
-### تفعيل تسجيل الدخول بواسطة Google
-1. في Supabase: **Authentication → Providers → Google** → فعّله.
-2. أنشئ بيانات OAuth في Google Cloud Console (APIs & Services → Credentials → OAuth client ID، نوع Web):
-   - Authorized redirect URI: الرابط الذي يعرضه Supabase في صفحة Google provider
-     (يكون على شكل `https://YOUR-PROJECT-REF.supabase.co/auth/v1/callback`).
-3. الصق Client ID وClient Secret في Supabase واحفظ.
-4. في Supabase: **Authentication → URL Configuration**: ضع Site URL = رابط موقعك على Vercel،
-   وأضفه أيضاً في Redirect URLs.
-5. بعد إعادة النشر يظهر زر «المتابعة بواسطة Google» مفعّلاً في صفحة الحساب.
-   (في الوضع المحلي الزر معطّل مع شرح، حتى لا يكون زراً شكلياً.)
-
-### البريد واسترجاع كلمة المرور
-Supabase يرسل رسائل التأكيد والاسترجاع افتراضياً بحدود إرسال منخفضة.
-للإنتاج، اربط مزوّد SMTP خاصاً في **Authentication → Emails / SMTP Settings**.
+### كلمة السر دون بريد
+لا توجد استعادة تلقائية لكلمة السر (لا بريد). احفظها جيداً.
+عند الحاجة، المدير يعيد تعيينها من Supabase:
+**Authentication → Users** → اختر المستخدم (يظهر بعنوانه الاصطناعي
+`username@users.segc.app`) → إعادة تعيين كلمة السر.
 
 ## 4) الوضع المحلي (دون أي مفاتيح)
 
-- يعمل الموقع كاملاً فور النشر: تصفح، اختبارات، حسابات، مجتمع، مكتبة، مساعد ذكاء اصطناعي محلي.
+- يعمل الموقع كاملاً فور النشر: بوابة دخول باسم المستخدم وكلمة السر، تصفح، اختبارات،
+  ملفات ودروس الطلبة، مجتمع، مكتبة، مساعد ذكاء اصطناعي محلي.
 - البيانات (الحسابات، النتائج، المنشورات، الملفات) محفوظة في متصفح كل طالب
   (localStorage + IndexedDB) ولا تتزامن بين الأجهزة أو الطلبة.
 - الواجهة تُعلن «وضع محلي» بوضوح. اربط Supabase كما في القسم 3 للانتقال للسحابة.
@@ -127,6 +138,7 @@ src/store.js                طبقة البيانات: Supabase أو محلي + 
 src/ai.js                   مساعد الذكاء الاصطناعي المحلي + ربط خارجي اختياري
 src/i18n.js                 واجهة عربي/فرنسي/إنجليزي
 src/App.jsx                 الصفحات والمكونات
+src/sharing.jsx             بوابة الدخول + ملفات ودروس الطلبة
 src/styles.css              التصميم الأزرق/الأبيض، RTL، ليلي/نهاري، متجاوب
 supabase/schema.sql         مخطط قاعدة البيانات وسياسات الأمان والتخزين
 vercel.json                 إعادة توجيه SPA على Vercel

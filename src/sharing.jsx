@@ -1,0 +1,540 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { DEPARTMENTS, LEVELS } from './catalog.js';
+import {
+  uid, supabaseMode, supabase, localRegister, localLogin, supabaseRegister, supabaseLogin,
+  supabaseProfile, profileToStudent, storeFileBlob, getFileBlob, supabaseUploadFile,
+  supabaseRemoveFile, supabaseFetchShared, supabaseInsertShared, saveDb,
+} from './store.js';
+import { Icon, IconTile } from './icons.jsx';
+
+const deptName = (id) => DEPARTMENTS.find((d) => d.id === id)?.name || id || '';
+export const SHARED_KINDS = ['محاضرة', 'ملخص', 'تمرين', 'موضوع امتحان', 'حل', 'كتاب', 'أخرى'];
+
+// ---------------- Login gate: username + password only ----------------
+export function AuthGate({ db, update, universities, specialtiesOf, theme, setTheme, onAuthed }) {
+  const [mode, setMode] = useState('login');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [form, setForm] = useState({
+    username: '', password: '', name: '', university: universities[0] || '',
+    level: '1L', deptId: 'econ', specialty: 'جذع مشترك',
+  });
+  const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setErr(''); setBusy(true);
+    try {
+      if (supabaseMode) {
+        const user = mode === 'register'
+          ? await supabaseRegister(form)
+          : await supabaseLogin(form.username, form.password);
+        const profile = await supabaseProfile(user.id);
+        const student = profileToStudent(profile) || {
+          id: user.id, username: form.username.trim().toLowerCase(),
+          name: form.name || form.username, university: form.university, level: form.level,
+          deptId: form.deptId, specialty: form.specialty, role: 'student', active: true, avatar: '',
+        };
+        if (!student.active) { await supabase.auth.signOut(); throw new Error('هذا الحساب موقوف. اتصل بالإدارة.'); }
+        update((d) => {
+          d.students = [...d.students.filter((s) => s.id !== student.id), student];
+          d.session = { studentId: student.id };
+        });
+      } else {
+        const next = JSON.parse(JSON.stringify(db));
+        if (mode === 'register') await localRegister(next, form);
+        else await localLogin(next, form.username, form.password);
+        saveDb(next);
+        update((d) => { Object.assign(d, next); });
+      }
+      onAuthed?.();
+    } catch (ex) {
+      setErr(ex.message || 'حدث خطأ. حاول مجدداً.');
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <div className="auth-gate">
+      <div className="auth-card">
+        <div className="auth-brand">
+          <img src={`${import.meta.env.BASE_URL}icons/icon-192.png`} alt="SEGC" />
+          <h1>SEGC</h1>
+          <p>المنصة الجامعية الرقمية — راجع، تدرّب، ونجّح</p>
+        </div>
+        <div className="auth-points">
+          <span><Icon name="share" size={16} /> ملفات ودروس يشاركها الطلبة</span>
+          <span><Icon name="clipboard-check" size={16} /> بنك أسئلة واختبارات</span>
+          <span><Icon name="book-open" size={16} /> محاضرات وملخصات ومكتبة</span>
+        </div>
+        <p className="auth-note">
+          الدخول إلى التطبيق يكون بحساب SEGC فقط: <b>اسم مستخدم وكلمة سر</b>، دون بريد إلكتروني.
+          {supabaseMode
+            ? ' حسابك ومشاركاتك محفوظة سحابياً وتظهر لبقية الطلبة.'
+            : ' الوضع الحالي محلي على هذا الجهاز؛ المشاركة بين الأجهزة تتفعّل بعد ربط Supabase.'}
+        </p>
+        <div className="tabs auth-tabs" role="tablist">
+          <button type="button" role="tab" aria-selected={mode === 'login'}
+            className={`tab ${mode === 'login' ? 'active' : ''}`} onClick={() => { setMode('login'); setErr(''); }}>
+            تسجيل الدخول
+          </button>
+          <button type="button" role="tab" aria-selected={mode === 'register'}
+            className={`tab ${mode === 'register' ? 'active' : ''}`} onClick={() => { setMode('register'); setErr(''); }}>
+            إنشاء حساب
+          </button>
+        </div>
+        <form onSubmit={submit}>
+          {err && <div className="error" role="alert">{err}</div>}
+          <label htmlFor="auth-username">اسم المستخدم</label>
+          <input id="auth-username" dir="ltr" autoComplete="username" value={form.username}
+            onChange={(e) => set('username', e.target.value)} placeholder="مثال: omar_2026" required />
+          <label htmlFor="auth-password">كلمة السر</label>
+          <input id="auth-password" type="password" dir="ltr"
+            autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+            value={form.password} onChange={(e) => set('password', e.target.value)}
+            placeholder="6 أحرف على الأقل" required />
+          {mode === 'register' && (
+            <>
+              <label htmlFor="auth-name">الاسم الكامل (اختياري)</label>
+              <input id="auth-name" autoComplete="name" value={form.name}
+                onChange={(e) => set('name', e.target.value)} placeholder="يظهر بجانب منشوراتك" />
+              <label>الجامعة</label>
+              <select value={form.university} onChange={(e) => set('university', e.target.value)}>
+                {universities.map((u) => <option key={u}>{u}</option>)}
+              </select>
+              <div className="grid" style={{ gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div>
+                  <label>المستوى</label>
+                  <select value={form.level} onChange={(e) => set('level', e.target.value)}>
+                    {LEVELS.map((l) => <option key={l.id} value={l.id}>{l.id} — {l.name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label>القسم</label>
+                  <select value={form.deptId}
+                    onChange={(e) => setForm((f) => ({ ...f, deptId: e.target.value, specialty: 'جذع مشترك' }))}>
+                    {DEPARTMENTS.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                  </select>
+                </div>
+              </div>
+              <label>التخصص</label>
+              <select value={form.specialty} onChange={(e) => set('specialty', e.target.value)}>
+                {specialtiesOf(form.deptId).map((s) => <option key={s}>{s}</option>)}
+              </select>
+            </>
+          )}
+          <button className="btn auth-submit" type="submit" disabled={busy}>
+            <Icon name="lock" size={18} />
+            {busy ? 'جارٍ التحقق…' : mode === 'register' ? 'إنشاء الحساب والدخول' : 'تسجيل الدخول'}
+          </button>
+        </form>
+        <button type="button" className="btn ghost small auth-theme"
+          onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>
+          <Icon name={theme === 'light' ? 'moon' : 'sun'} size={16} />
+          {theme === 'light' ? 'الوضع الليلي' : 'الوضع النهاري'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ---------------- Shared files & lessons ----------------
+const legacyItems = (db) => [
+  ...(db.files || []).map((f) => ({
+    id: `legacy-file-${f.id}`, legacyId: f.id, legacyType: 'file', title: f.title,
+    kind: SHARED_KINDS.includes(f.kind) ? f.kind : 'أخرى', desc: f.desc || '', body: '',
+    fileName: f.fileName || '', mime: f.mime || '', size: f.size || 0, url: f.url || '',
+    moduleId: f.moduleId || '', moduleName: f.moduleName || '', university: f.university || '',
+    deptId: f.deptId || '', specialty: f.specialty || '', level: f.level || '', semester: f.semester || '',
+    publisher: f.publisher || '', publisherUsername: f.publisherUsername || '',
+    publisherId: f.publisherId || '', createdAt: f.createdAt, legacy: true,
+  })),
+  ...(db.posts || []).map((p) => ({
+    id: `legacy-post-${p.id}`, legacyId: p.id, legacyType: 'post', title: p.title,
+    kind: SHARED_KINDS.includes(p.kind) ? p.kind : 'أخرى', desc: '', body: p.body || '',
+    fileName: '', mime: '', size: 0, url: '', moduleId: p.moduleId || '', moduleName: p.moduleName || '',
+    university: p.university || '', deptId: p.deptId || '', specialty: p.specialty || '',
+    level: p.level || '', semester: p.semester || '', publisher: p.author || '',
+    publisherUsername: p.authorUsername || '', publisherId: p.authorId || '',
+    createdAt: p.createdAt, legacy: true,
+  })),
+];
+
+export function SharedPage({ db, update, student, modules, specialtiesOf, setNotice, go }) {
+  const [cloud, setCloud] = useState(null); // {items, likes, comments}
+  const [cloudErr, setCloudErr] = useState('');
+  const [q, setQ] = useState('');
+  const [deptId, setDeptId] = useState('');
+  const [specialty, setSpecialty] = useState('');
+  const [moduleId, setModuleId] = useState('');
+  const [kind, setKind] = useState('');
+  const [sort, setSort] = useState('recent');
+  const [view, setView] = useState(null); // {item, url}
+  const [openBody, setOpenBody] = useState('');
+  const [commentText, setCommentText] = useState({});
+  const [busy, setBusy] = useState(false);
+  const fileRef = useRef(null);
+  const [form, setForm] = useState({
+    title: '', kind: 'محاضرة', desc: '', body: '', deptId: student.deptId || 'econ',
+    specialty: student.specialty || 'جذع مشترك', level: student.level || '1L',
+    semester: '', moduleId: '',
+  });
+  const setF = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+
+  const refreshCloud = useCallback(async () => {
+    if (!supabaseMode) return;
+    try {
+      setCloud(await supabaseFetchShared());
+      setCloudErr('');
+    } catch (e) {
+      setCloudErr('تعذر تحميل المشاركات السحابية. تأكد من تنفيذ supabase/schema.sql وإنشاء جدول shared_items.');
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshCloud();
+    const onFocus = () => refreshCloud();
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    let channel = null;
+    if (supabaseMode) {
+      channel = supabase.channel('segc-shared')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'shared_items' }, refreshCloud)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'shared_likes' }, refreshCloud)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'shared_comments' }, refreshCloud)
+        .subscribe();
+    }
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
+      if (channel) supabase.removeChannel(channel);
+    };
+  }, [refreshCloud]);
+
+  const items = useMemo(() => {
+    const base = supabaseMode && cloud ? cloud.items : (db.sharedItems || []);
+    const seen = new Set(base.map((i) => i.id));
+    return [...base, ...legacyItems(db).filter((i) => !seen.has(i.id))];
+  }, [cloud, db]);
+  const likes = supabaseMode && cloud ? cloud.likes : (db.sharedLikes || []);
+  const comments = supabaseMode && cloud ? cloud.comments : (db.sharedComments || []);
+  const likeCount = (id) => likes.filter((l) => l.itemId === id).length
+    + (db.likes || []).filter((l) => `legacy-post-${l.postId}` === id).length;
+
+  const filtered = items
+    .filter((i) => (!deptId || i.deptId === deptId)
+      && (!specialty || i.specialty === specialty)
+      && (!moduleId || i.moduleId === moduleId)
+      && (!kind || i.kind === kind)
+      && (!q || `${i.title} ${i.desc} ${i.body} ${i.moduleName} ${i.publisher} ${i.publisherUsername}`.includes(q)))
+    .sort((a, b) => (sort === 'popular'
+      ? likeCount(b.id) - likeCount(a.id) || new Date(b.createdAt) - new Date(a.createdAt)
+      : new Date(b.createdAt) - new Date(a.createdAt)));
+
+  const publish = async () => {
+    const file = fileRef.current?.files?.[0];
+    if (!form.title.trim()) { setNotice('أدخل عنوان الملف أو الدرس.'); return; }
+    if (!file && !form.body.trim()) { setNotice('ارفع ملفاً أو اكتب نص الدرس.'); return; }
+    if (file && !/\.(pdf|docx|pptx|xlsx|png|jpe?g|webp)$/i.test(file.name)) {
+      setNotice('نوع الملف غير مدعوم. الأنواع المقبولة: PDF, DOCX, PPTX, XLSX, صور.'); return;
+    }
+    const mod = modules.find((m) => m.id === form.moduleId);
+    const id = uid();
+    const item = {
+      id, title: form.title.trim(), kind: form.kind, desc: form.desc.trim(), body: form.body.trim(),
+      fileName: file?.name || '', mime: file?.type || '', size: file?.size || 0, url: '', storagePath: '',
+      moduleId: mod?.id || '', moduleName: mod?.name || '', university: student.university || '',
+      deptId: mod?.deptId || form.deptId, specialty: mod?.specialty || form.specialty,
+      level: mod?.level || form.level, semester: mod?.semester || form.semester,
+      publisher: student.name || student.username, publisherUsername: student.username || '',
+      publisherId: student.id, createdAt: new Date().toISOString(),
+    };
+    setBusy(true);
+    try {
+      if (supabaseMode) {
+        if (file) {
+          item.storagePath = `${student.id}/${id}-${file.name.replace(/[^\w.\-]+/g, '_')}`;
+          item.url = await supabaseUploadFile(file, item.storagePath);
+        }
+        const saved = await supabaseInsertShared(item);
+        setCloud((c) => (c ? { ...c, items: [saved, ...c.items] } : c));
+        refreshCloud();
+      } else {
+        if (file) await storeFileBlob(id, file);
+        update((d) => { d.sharedItems = [item, ...(d.sharedItems || [])]; });
+      }
+      setForm((f) => ({ ...f, title: '', desc: '', body: '' }));
+      if (fileRef.current) fileRef.current.value = '';
+      setNotice(supabaseMode
+        ? 'نُشرت مشاركتك، وستظهر الآن لبقية الطلبة.'
+        : 'نُشرت مشاركتك على هذا الجهاز. المشاركة بين الأجهزة تتفعّل بعد ربط Supabase.');
+    } catch (e) {
+      setNotice(`تعذر النشر: ${e.message || e}`);
+    } finally { setBusy(false); }
+  };
+
+  const openItem = async (item) => {
+    if (item.body && !item.fileName) { setOpenBody(openBody === item.id ? '' : item.id); return; }
+    if (item.url) { setView({ item, url: item.url }); return; }
+    const blob = await getFileBlob(item.legacyId || item.id);
+    if (!blob) { setNotice('الملف غير موجود على هذا الجهاز (وضع محلي).'); return; }
+    setView({ item, url: URL.createObjectURL(blob) });
+  };
+
+  const toggleLike = async (item) => {
+    const mine = likes.some((l) => l.itemId === item.id && l.studentId === student.id);
+    if (supabaseMode && item.cloud) {
+      if (mine) await supabase.from('shared_likes').delete().eq('item_id', item.id).eq('student_id', student.id);
+      else await supabase.from('shared_likes').insert({ item_id: item.id, student_id: student.id });
+      refreshCloud();
+    } else {
+      update((d) => {
+        d.sharedLikes = d.sharedLikes || [];
+        const i = d.sharedLikes.findIndex((l) => l.itemId === item.id && l.studentId === student.id);
+        if (i >= 0) d.sharedLikes.splice(i, 1);
+        else d.sharedLikes.push({ id: uid(), itemId: item.id, studentId: student.id });
+      });
+    }
+  };
+
+  const addComment = async (item) => {
+    const body = (commentText[item.id] || '').trim();
+    if (!body) return;
+    if (supabaseMode && item.cloud) {
+      await supabase.from('shared_comments').insert({
+        item_id: item.id, author_id: student.id,
+        author_username: student.username || '', author_name: student.name || student.username, body,
+      });
+      refreshCloud();
+    } else {
+      update((d) => {
+        d.sharedComments = [...(d.sharedComments || []), {
+          id: uid(), itemId: item.id, author: student.name || student.username,
+          authorUsername: student.username || '', authorId: student.id, body,
+          createdAt: new Date().toISOString(),
+        }];
+      });
+    }
+    setCommentText({ ...commentText, [item.id]: '' });
+  };
+
+  const saveItem = (item) => {
+    update((d) => {
+      if (!d.saves.some((s) => s.studentId === student.id && s.itemId === item.id)) {
+        d.saves.push({ id: uid(), studentId: student.id, itemType: 'shared', itemId: item.id, title: item.title });
+      }
+    });
+    if (supabaseMode) {
+      supabase.from('saved_items').upsert({
+        student_id: student.id, item_type: 'shared', item_id: String(item.id), title: item.title,
+      }).then(() => {});
+    }
+    setNotice('حُفظت المشاركة في مكتبتي.');
+  };
+
+  const reportItem = async (item) => {
+    if (supabaseMode && item.cloud) {
+      await supabase.from('shared_reports').insert({
+        item_id: item.id, title: item.title, reported_by: student.id,
+      });
+    } else {
+      update((d) => {
+        d.sharedReports = [...(d.sharedReports || []), {
+          id: uid(), itemId: item.id, title: item.title, by: student.username,
+          createdAt: new Date().toISOString(), status: 'جديد',
+        }];
+        d.reports.push({ id: uid(), postId: item.id, title: item.title, by: student.username, createdAt: new Date().toISOString(), status: 'جديد' });
+      });
+    }
+    setNotice('أُرسل البلاغ إلى الإدارة للمراجعة.');
+  };
+
+  const deleteItem = async (item) => {
+    if (!window.confirm(`حذف «${item.title}» نهائياً؟`)) return;
+    if (supabaseMode && item.cloud) {
+      const { error } = await supabase.from('shared_items').delete().eq('id', item.id);
+      if (error) { setNotice(`تعذر الحذف: ${error.message}`); return; }
+      await supabaseRemoveFile(item.storagePath);
+      refreshCloud();
+    } else {
+      update((d) => {
+        d.sharedItems = (d.sharedItems || []).filter((x) => x.id !== item.id);
+        if (item.legacyType === 'file') d.files = d.files.filter((x) => x.id !== item.legacyId);
+        if (item.legacyType === 'post') d.posts = d.posts.filter((x) => x.id !== item.legacyId);
+      });
+    }
+    setNotice('حُذفت المشاركة.');
+  };
+
+  const formModules = modules.filter((m) => m.deptId === form.deptId).slice(0, 500);
+
+  return (
+    <>
+      <h1 className="icon-title"><IconTile name="share" tone="teal" size={44} /> ملفات ودروس الطلبة</h1>
+      <p className="muted">
+        شارك محاضراتك وملخصاتك وتمارينك ومواضيع الامتحانات مع زملائك، وحمّل ما نشره بقية الطلبة.
+        {supabaseMode
+          ? ' المشاركات محفوظة سحابياً وتظهر لكل الطلبة المسجلين.'
+          : ' الوضع الحالي محلي: المشاركات على هذا الجهاز فقط حتى يتم ربط Supabase، وعندها تظهر لكل الطلبة على كل الأجهزة.'}
+      </p>
+      {cloudErr && <div className="error">{cloudErr}</div>}
+
+      <div className="card">
+        <h3 className="icon-title"><IconTile name="upload" tone="blue" size={38} /> انشر ملفاً أو درساً</h3>
+        <label>العنوان</label>
+        <input value={form.title} onChange={(e) => setF('title', e.target.value)} placeholder="مثال: ملخص اقتصاد جزئي 01 — الفصل الأول" />
+        <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 10 }}>
+          <div><label>النوع</label>
+            <select value={form.kind} onChange={(e) => setF('kind', e.target.value)}>
+              {SHARED_KINDS.map((k) => <option key={k}>{k}</option>)}
+            </select></div>
+          <div><label>القسم</label>
+            <select value={form.deptId} onChange={(e) => setForm((f) => ({ ...f, deptId: e.target.value, specialty: 'جذع مشترك', moduleId: '' }))}>
+              {DEPARTMENTS.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+            </select></div>
+          <div><label>التخصص</label>
+            <select value={form.specialty} onChange={(e) => setF('specialty', e.target.value)}>
+              {specialtiesOf(form.deptId).map((s) => <option key={s}>{s}</option>)}
+            </select></div>
+          <div><label>المستوى</label>
+            <select value={form.level} onChange={(e) => setF('level', e.target.value)}>
+              {LEVELS.map((l) => <option key={l.id} value={l.id}>{l.id} — {l.name}</option>)}
+            </select></div>
+          <div><label>السداسي</label>
+            <select value={form.semester} onChange={(e) => setF('semester', e.target.value)}>
+              <option value="">دون تحديد</option>
+              {(LEVELS.find((l) => l.id === form.level)?.semesters || []).map((s) => <option key={s}>{s}</option>)}
+            </select></div>
+          <div><label>المقياس (اختياري)</label>
+            <select value={form.moduleId} onChange={(e) => setF('moduleId', e.target.value)}>
+              <option value="">دون مقياس محدد</option>
+              {formModules.map((m) => <option key={m.id} value={m.id}>{m.name} ({m.level} {m.semester})</option>)}
+            </select></div>
+        </div>
+        <label>وصف قصير</label>
+        <input value={form.desc} onChange={(e) => setF('desc', e.target.value)} placeholder="ماذا يحتوي هذا الملف أو الدرس؟" />
+        <label>الملف (PDF / DOCX / PPTX / XLSX / صورة)</label>
+        <input type="file" ref={fileRef} accept=".pdf,.docx,.pptx,.xlsx,image/*" />
+        <label>أو اكتب الدرس نصاً</label>
+        <textarea rows={5} value={form.body} onChange={(e) => setF('body', e.target.value)}
+          placeholder="اكتب الدرس أو الملخص هنا إذا لم يكن عندك ملف…" />
+        <button className="btn" disabled={busy} onClick={publish}>
+          <Icon name="share" size={18} /> {busy ? 'جارٍ النشر…' : 'نشر للطلبة'}
+        </button>
+        <p className="muted">انشر فقط ما تملك حق توزيعه. يظهر اسمك واسم المستخدم وتاريخ النشر بجانب مشاركتك.</p>
+      </div>
+
+      <div className="card" style={{ marginTop: 14 }}>
+        <h3>تصفح مشاركات الطلبة ({filtered.length})</h3>
+        <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 10 }}>
+          <input placeholder="ابحث بعنوان أو مقياس أو طالب…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="بحث" />
+          <select value={deptId} onChange={(e) => { setDeptId(e.target.value); setSpecialty(''); setModuleId(''); }} aria-label="القسم">
+            <option value="">كل الأقسام</option>
+            {DEPARTMENTS.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+          </select>
+          <select value={specialty} onChange={(e) => setSpecialty(e.target.value)} aria-label="التخصص">
+            <option value="">كل التخصصات</option>
+            {(deptId ? specialtiesOf(deptId) : []).map((s) => <option key={s}>{s}</option>)}
+          </select>
+          <select value={kind} onChange={(e) => setKind(e.target.value)} aria-label="النوع">
+            <option value="">كل الأنواع</option>
+            {SHARED_KINDS.map((k) => <option key={k}>{k}</option>)}
+          </select>
+          <select value={moduleId} onChange={(e) => setModuleId(e.target.value)} aria-label="المقياس">
+            <option value="">كل المقاييس</option>
+            {modules.filter((m) => !deptId || m.deptId === deptId).slice(0, 500)
+              .map((m) => <option key={m.id} value={m.id}>{m.name} ({m.level} {m.semester})</option>)}
+          </select>
+          <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="الترتيب">
+            <option value="recent">الأحدث أولاً</option>
+            <option value="popular">الأكثر إعجاباً</option>
+          </select>
+        </div>
+      </div>
+
+      <div style={{ height: 14 }} />
+      {filtered.map((item) => {
+        const itemComments = comments.filter((c) => c.itemId === item.id);
+        const canDelete = item.publisherId === student.id || student.role === 'admin';
+        return (
+          <div className="card" key={item.id} style={{ marginBottom: 12 }}>
+            <div className="row">
+              <span className="avatar">{(item.publisher || item.publisherUsername || '؟').slice(0, 1)}</span>
+              <div>
+                <b>{item.publisher || item.publisherUsername}</b>
+                {item.publisherUsername && <span className="muted" dir="ltr"> @{item.publisherUsername}</span>}
+                <div className="muted">
+                  {item.university} • {deptName(item.deptId)} • {item.specialty} • {item.level} {item.semester}
+                  {' • '}{new Date(item.createdAt).toLocaleDateString('ar-DZ')}
+                </div>
+              </div>
+              <span className="chip">{item.kind}</span>
+              {item.moduleName && <span className="chip amber">{item.moduleName}</span>}
+            </div>
+            <h3>{item.title}</h3>
+            {item.desc && <p style={{ lineHeight: 1.9 }}>{item.desc}</p>}
+            {item.fileName && <p className="muted"><Icon name="file" size={15} /> {item.fileName}{item.size ? ` • ${(item.size / 1024).toFixed(0)} KB` : ''}</p>}
+            {openBody === item.id && item.body && (
+              <div className="card" style={{ background: 'var(--blue-soft)', marginBottom: 10 }}>
+                <pre className="wrap">{item.body}</pre>
+              </div>
+            )}
+            <div className="row">
+              <button className="btn small" onClick={() => openItem(item)}>
+                <Icon name={item.body && !item.fileName ? 'book-open' : 'download'} size={16} />
+                {item.body && !item.fileName ? (openBody === item.id ? 'إخفاء الدرس' : 'قراءة الدرس') : 'فتح / تحميل'}
+              </button>
+              <button className="btn secondary small" onClick={() => toggleLike(item)}>
+                <Icon name="heart" size={16} /> إعجاب ({likeCount(item.id)})
+              </button>
+              <button className="btn ghost small" onClick={() => saveItem(item)}>
+                <Icon name="bookmark" size={16} /> حفظ في مكتبتي
+              </button>
+              <button className="btn ghost small" onClick={() => reportItem(item)}>
+                <Icon name="flag" size={16} /> إبلاغ
+              </button>
+              {canDelete && (
+                <button className="btn danger small" onClick={() => deleteItem(item)}>
+                  <Icon name="trash" size={16} /> حذف
+                </button>
+              )}
+            </div>
+            <div style={{ marginTop: 10 }}>
+              {itemComments.map((c) => (
+                <p key={c.id} className="muted">
+                  <b>{c.author}</b>{c.authorUsername && <span dir="ltr"> @{c.authorUsername}</span>}: {c.body}
+                </p>
+              ))}
+              <div className="row">
+                <input style={{ flex: 1, margin: 0 }} placeholder="اكتب تعليقاً…"
+                  value={commentText[item.id] || ''}
+                  onChange={(e) => setCommentText({ ...commentText, [item.id]: e.target.value })} />
+                <button className="btn small" onClick={() => addComment(item)}>تعليق</button>
+              </div>
+            </div>
+          </div>
+        );
+      })}
+      {!filtered.length && (
+        <div className="notice">لا مشاركات مطابقة بعد. كن أول من يشارك ملفاً أو درساً مع زملائه.</div>
+      )}
+
+      {view && (
+        <div className="card" style={{ marginTop: 16 }}>
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <h3>{view.item.title}</h3>
+            <span className="row">
+              <a className="btn secondary small" href={view.url} download={view.item.fileName || undefined}>تحميل</a>
+              <button className="btn ghost small" onClick={() => setView(null)}>إغلاق</button>
+            </span>
+          </div>
+          {(/image\//.test(view.item.mime || '') || /\.(png|jpe?g|webp)$/i.test(view.item.fileName || ''))
+            ? <img src={view.url} alt={view.item.title} style={{ maxWidth: '100%', borderRadius: 12 }} />
+            : <iframe className="pdf" title="قارئ الملفات" src={view.url} />}
+        </div>
+      )}
+      <p className="muted">
+        تريد نقاشاً أو سؤالاً؟ <button className="btn ghost small" onClick={() => go('community')}>المجتمع الطلابي</button>
+      </p>
+    </>
+  );
+}

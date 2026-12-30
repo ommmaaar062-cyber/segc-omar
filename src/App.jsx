@@ -5,14 +5,14 @@ import {
   generateQuestions, moduleLessons, moduleChapters,
 } from './catalog.js';
 import {
-  loadDb, saveDb, uid, supabaseMode, supabase, localRegister, localLogin,
-  localChangePassword, storeFileBlob, getFileBlob, supabaseRegister,
-  supabaseLogin, supabaseGoogleLogin, supabaseProfile, supabaseUploadFile,
+  loadDb, saveDb, uid, supabaseMode, supabase, localChangePassword,
+  storeFileBlob, getFileBlob, supabaseProfile, profileToStudent, supabaseUploadFile,
 } from './store.js';
 import { LANGS, t } from './i18n.js';
 import * as AI from './ai.js';
 import { Icon, IconTile } from './icons.jsx';
 import { useStudyReminder } from './reminder.js';
+import { AuthGate, SharedPage } from './sharing.jsx';
 import { SummariesPage, DhikrPage, loadSummaries } from './features.jsx';
 import {
   CalculatorPage, ProgressPage, FocusPage, ThesisPage, ScanPage,
@@ -45,6 +45,7 @@ export default function App() {
   const [quickTestKey, setQuickTestKey] = useState(0);
   const [redo, setRedo] = useState(null);
   const [a11y, setA11y] = useState(loadA11y);
+  const [authReady, setAuthReady] = useState(!supabaseMode);
   const reminder = useStudyReminder();
 
   useEffect(() => { applyA11y(a11y); }, [a11y]);
@@ -70,29 +71,36 @@ export default function App() {
     window.addEventListener('beforeinstallprompt', handler);
     return () => window.removeEventListener('beforeinstallprompt', handler);
   }, []);
-  // Supabase session restore
+  // Supabase session restore (username account; session persists)
   useEffect(() => {
     if (!supabaseMode) return;
-    supabase.auth.getSession().then(async ({ data }) => {
-      const user = data.session?.user;
-      if (!user) return;
-      const profile = await supabaseProfile(user.id);
-      if (profile) {
-        update((d) => {
-          const student = {
-            id: profile.id, name: profile.name, email: profile.email, university: profile.university,
-            level: profile.level, deptId: profile.dept_id, specialty: profile.specialty,
-            role: profile.role, active: profile.active, avatar: profile.avatar || '',
-          };
-          d.students = [...d.students.filter((s) => s.id !== student.id), student];
-          d.session = { studentId: student.id };
-        });
-      }
-    });
+    let alive = true;
+    (async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        const user = data.session?.user;
+        if (user) {
+          const profile = await supabaseProfile(user.id);
+          const student = profileToStudent(profile);
+          if (student && student.active) {
+            update((d) => {
+              d.students = [...d.students.filter((x) => x.id !== student.id), student];
+              d.session = { studentId: student.id };
+            });
+          } else {
+            await supabase.auth.signOut();
+            update((d) => { d.session = null; });
+          }
+        } else {
+          update((d) => { d.session = null; });
+        }
+      } finally { if (alive) setAuthReady(true); }
+    })();
+    return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const student = db.session ? db.students.find((s) => s.id === db.session.studentId) : null;
+  const student = db.session ? db.students.find((s) => s.id === db.session.studentId && s.active !== false) : null;
   const universities = [...UNIVERSITIES, ...db.customUniversities];
   const modules = useMemo(() => {
     const deleted = new Set(db.deletedModuleIds);
@@ -118,7 +126,7 @@ export default function App() {
     ['calculator', 'calculator', 'blue'], ['progress', 'chart', 'green'],
     ['focus', 'pomodoro', 'rose'], ['thesis', 'thesis', 'violet'],
     ['scan', 'scan', 'sky'], ['accessibility', 'accessibility', 'teal'],
-    ['ai', 'sparkles', 'violet'], ['community', 'users', 'teal'], ['myLibrary', 'bookmark', 'gold'],
+    ['ai', 'sparkles', 'violet'], ['shared', 'share', 'teal'], ['community', 'users', 'teal'], ['myLibrary', 'bookmark', 'gold'],
     ['account', 'user', 'sky'], ['admin', 'settings', 'navy'],
   ];
   const go = (p) => { setPage(p); window.scrollTo(0, 0); };
@@ -134,15 +142,38 @@ export default function App() {
   };
 
   // Notification click opens the app with ?quicktest=1 (or #quicktest):
-  // clean the URL and start «اختبر نفسك» automatically.
+  // respect the login gate — remember it and start after login.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.has('quicktest') || window.location.hash.includes('quicktest')) {
       window.history.replaceState(null, '', window.location.pathname);
-      startQuickTest();
+      sessionStorage.setItem('segc_pending_quicktest', '1');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  useEffect(() => {
+    if (student && sessionStorage.getItem('segc_pending_quicktest')) {
+      sessionStorage.removeItem('segc_pending_quicktest');
+      startQuickTest();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [student?.id]);
+
+  // LOGIN GATE: no account, no app.
+  if (!student) {
+    if (!authReady) {
+      return (
+        <div className="auth-gate"><div className="auth-card auth-brand">
+          <img src={`${import.meta.env.BASE_URL}icons/icon-192.png`} alt="SEGC" />
+          <h1>SEGC</h1><p>جارٍ التحقق من جلستك…</p>
+        </div></div>
+      );
+    }
+    return (
+      <AuthGate db={db} update={update} universities={universities} specialtiesOf={specialtiesOf}
+        theme={theme} setTheme={setTheme} onAuthed={() => go('home')} />
+    );
+  }
 
   return (
     <div className="layout">
@@ -171,7 +202,7 @@ export default function App() {
             {student ? (
               <>
                 <span className="avatar">{(student.name || '؟').slice(0, 1)}</span>
-                <div><b>{student.name}</b><div className="muted">{levelName(student.level)} • {student.specialty}</div></div>
+                <div><b>{student.name}</b><div className="muted"><span dir="ltr">@{student.username}</span> • {levelName(student.level)} • {student.specialty}</div></div>
               </>
             ) : <b>SEGC</b>}
           </div>
@@ -198,12 +229,10 @@ export default function App() {
               }}>
               <Icon name="volume" size={18} />
             </button>
-            {student
-              ? <button className="btn secondary small" onClick={async () => {
-                  if (supabaseMode) await supabase.auth.signOut();
-                  update((d) => { d.session = null; }); go('home');
-                }}>{t(lang, 'logout')}</button>
-              : <button className="btn small" onClick={() => go('account')}>{t(lang, 'login')}</button>}
+            <button className="btn secondary small" onClick={async () => {
+              if (supabaseMode) await supabase.auth.signOut();
+              update((d) => { d.session = null; }); go('home');
+            }}>{t(lang, 'logout')}</button>
           </div>
         </div>
 
@@ -253,13 +282,17 @@ export default function App() {
           <AccessibilityPage prefs={a11y} setPrefs={setA11y} setNotice={setNotice} />
         )}
         {page === 'ai' && <AiAssistant db={db} update={update} modules={modules} setNotice={setNotice} />}
+        {page === 'shared' && (
+          <SharedPage db={db} update={update} student={student} modules={modules}
+            specialtiesOf={specialtiesOf} setNotice={setNotice} go={go} />
+        )}
         {page === 'community' && (
           <Community db={db} update={update} student={student} modules={modules}
             universities={universities} specialtiesOf={specialtiesOf} go={go} setNotice={setNotice} />
         )}
         {page === 'account' && (
           <Account db={db} update={update} student={student} universities={universities}
-            specialtiesOf={specialtiesOf} setNotice={setNotice} go={go} />
+            specialtiesOf={specialtiesOf} setNotice={setNotice} />
         )}
         {page === 'admin' && (
           <Admin db={db} update={update} student={student} modules={modules} universities={universities}
@@ -268,7 +301,7 @@ export default function App() {
       </main>
 
       <nav className="bottomnav">
-        {nav.filter(([id]) => !['summaries', 'dhikr', 'calculator', 'progress', 'focus', 'thesis', 'scan', 'accessibility'].includes(id)).map(([id, ico, tone]) => (
+        {nav.filter(([id]) => !['summaries', 'dhikr', 'calculator', 'progress', 'focus', 'thesis', 'scan', 'accessibility', 'shared'].includes(id)).map(([id, ico, tone]) => (
           <button key={id} className={navActive(id) ? 'active' : ''} onClick={() => { if (id === 'modules') setModulesPreset(null); go(id); }}>
             <IconTile name={ico} tone={tone} size={34} />{t(lang, id)}
           </button>
@@ -314,6 +347,11 @@ function Home({ lang, db, student, modules, go, openModule, openDept, specialtie
       <DeptRow modules={modules} specialtiesOf={specialtiesOf} openDept={openDept} />
       <StudyReminderCard reminder={reminder} startQuickTest={startQuickTest} />
       <div className="grid" style={{ marginBottom: 16 }}>
+        <button type="button" className="card feature-tile" onClick={() => go('shared')}>
+          <IconTile name="share" tone="teal" size={56} />
+          <span><b>ملفات ودروس الطلبة</b><small>شارك محاضراتك وملخصاتك، وحمّل ما نشره زملاؤك في قسمك وتخصصك</small></span>
+          <Icon name="chevron-left" size={22} />
+        </button>
         <button type="button" className="card feature-tile" onClick={() => go('summaries')}>
           <IconTile name="notebook" tone="violet" size={56} />
           <span><b>تنظيم الملخصات</b><small>ملخصاتك وملاحظاتك في مجلدات مرتّبة، ولخّص أي نص محاضرة واحفظه</small></span>
@@ -634,7 +672,7 @@ function FileUpload({ db, update, student, mod, setNotice, kind }) {
   const upload = async () => {
     const file = fileRef.current?.files?.[0];
     if (!file) { alert('اختر ملفاً أولاً (PDF أو DOCX أو PPTX أو XLSX)'); return; }
-    if (!/\.(pdf|docx|pptx|xlsx)$/i.test(file.name)) { alert('نوع الملف غير مدعوم. الأنواع المقبولة: PDF, DOCX, PPTX, XLSX'); return; }
+    if (!/\.(pdf|docx|pptx|xlsx|png|jpe?g|webp)$/i.test(file.name)) { alert('نوع الملف غير مدعوم. الأنواع المقبولة: PDF, DOCX, PPTX, XLSX, صور'); return; }
     const id = uid();
     let url = '';
     if (supabaseMode) {
@@ -648,7 +686,7 @@ function FileUpload({ db, update, student, mod, setNotice, kind }) {
         mime: file.type, size: file.size, url, moduleId: mod?.id || '', moduleName: mod?.name || '',
         university: student?.university || '', deptId: mod?.deptId || student?.deptId || '',
         specialty: mod?.specialty || student?.specialty || '', level: mod?.level || student?.level || '',
-        semester: mod?.semester || '', publisher: student?.name || 'زائر', publisherId: student?.id || '',
+        semester: mod?.semester || '', publisher: student?.name || student?.username || '', publisherUsername: student?.username || '', publisherId: student?.id || '',
         createdAt: new Date().toISOString(),
       });
     });
@@ -662,10 +700,10 @@ function FileUpload({ db, update, student, mod, setNotice, kind }) {
       <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="مثال: ملخص الفصل الأول" />
       <label>الوصف</label>
       <input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="وصف قصير للملف" />
-      <label>الملف (PDF / DOCX / PPTX / XLSX)</label>
-      <input type="file" ref={fileRef} accept=".pdf,.docx,.pptx,.xlsx" />
+      <label>الملف (PDF / DOCX / PPTX / XLSX / صورة)</label>
+      <input type="file" ref={fileRef} accept=".pdf,.docx,.pptx,.xlsx,image/*" />
       <button className="btn" onClick={upload}>رفع ونشر</button>
-      <p className="muted">انشر فقط ما تملك حق توزيعه. {supabaseMode ? 'يُحفظ الملف في Supabase Storage.' : 'في الوضع المحلي يُحفظ الملف على هذا الجهاز (IndexedDB).'}</p>
+      <p className="muted">انشر فقط ما تملك حق توزيعه. {supabaseMode ? 'يُحفظ الملف في Supabase Storage ويظهر في «ملفات ودروس الطلبة».' : 'في الوضع المحلي يُحفظ الملف على هذا الجهاز (IndexedDB) ويظهر في «ملفات ودروس الطلبة» على هذا الجهاز.'}</p>
     </div>
   );
 }
@@ -680,7 +718,7 @@ function FileList({ files, db, update, student }) {
   };
   const save = (f) => update((d) => {
     if (!d.saves.some((s) => s.studentId === student?.id && s.itemId === f.id)) {
-      d.saves.push({ id: uid(), studentId: student?.id || 'guest', itemType: 'file', itemId: f.id, title: f.title });
+      d.saves.push({ id: uid(), studentId: student.id, itemType: 'file', itemId: f.id, title: f.title });
     }
   });
   if (!files.length) return <p className="muted">لا توجد ملفات منشورة بعد. كن أول من ينشر.</p>;
@@ -971,7 +1009,7 @@ function Tests({ db, update, student, modules, questionsOf, presetModule, quickT
     const isQuick = sessionMode === 'quick10';
     const isRedo = sessionMode === 'redo';
     const attempt = {
-      id: uid(), studentId: student?.id || 'guest',
+      id: uid(), studentId: student.id,
       moduleId: isQuick ? 'quicktest' : isRedo ? 'redo' : mod.id,
       moduleName: isQuick ? 'اختبر نفسك — اختبار سريع مختلط'
         : isRedo ? 'إعادة الأسئلة الخاطئة' : mod.name,
@@ -998,7 +1036,7 @@ function Tests({ db, update, student, modules, questionsOf, presetModule, quickT
   };
 
   if (!mod) return <p>لا توجد مقاييس بعد.</p>;
-  const myAttempts = db.attempts.filter((a) => a.studentId === (student?.id || 'guest')).slice(-10).reverse();
+  const myAttempts = db.attempts.filter((a) => a.studentId === (student.id)).slice(-10).reverse();
 
   return (
     <>
@@ -1053,7 +1091,6 @@ function Tests({ db, update, student, modules, questionsOf, presetModule, quickT
             إظهار مؤقت الاختبار
           </label>
           <button className="btn" onClick={start}>ابدأ الاختبار</button>
-          {!student && <p className="muted">يمكنك الاختبار كزائر، لكن إنشاء حساب يحفظ نتائجك ومتابعة تقدمك. <button className="btn ghost small" onClick={() => go('account')}>إنشاء حساب</button></p>}
         </div>
       )}
 
@@ -1133,8 +1170,8 @@ function Library({ db, update, student, setNotice }) {
   const books = [...BOOKS_SEED, ...db.books].filter((b) => b.deptId === deptId && (!q || b.title.includes(q) || b.author.includes(q)));
   const saveBook = (b) => {
     update((d) => {
-      if (!d.saves.some((s) => s.studentId === (student?.id || 'guest') && s.itemId === b.id)) {
-        d.saves.push({ id: uid(), studentId: student?.id || 'guest', itemType: 'book', itemId: b.id, title: b.title });
+      if (!d.saves.some((s) => s.studentId === (student.id) && s.itemId === b.id)) {
+        d.saves.push({ id: uid(), studentId: student.id, itemType: 'book', itemId: b.id, title: b.title });
       }
     });
     setNotice('حُفظ الكتاب في مكتبتك الشخصية.');
@@ -1186,10 +1223,11 @@ function Library({ db, update, student, setNotice }) {
 }
 
 function MyLibrary({ db, update, student, go }) {
-  const sid = student?.id || 'guest';
+  const sid = student.id;
   const saves = db.saves.filter((s) => s.studentId === sid);
-  const myPosts = student ? db.posts.filter((p) => p.authorId === student.id) : [];
-  const myFiles = student ? db.files.filter((f) => f.publisherId === student.id) : [];
+  const myPosts = db.posts.filter((p) => p.authorId === student.id);
+  const myFiles = db.files.filter((f) => f.publisherId === student.id);
+  const myShared = (db.sharedItems || []).filter((i) => i.publisherId === student.id);
   const attempts = db.attempts.filter((a) => a.studentId === sid);
   const avg = attempts.length ? (attempts.reduce((a, x) => a + x.score20, 0) / attempts.length).toFixed(2) : '—';
   const best = attempts.length ? Math.max(...attempts.map((a) => a.score20)) : '—';
@@ -1197,7 +1235,6 @@ function MyLibrary({ db, update, student, go }) {
   return (
     <>
       <h1>مكتبتي ولوحة تحكمي</h1>
-      {!student && <div className="notice">أنت تتصفح كزائر. أنشئ حساب طالب لحفظ كتبك وملفاتك ونتائجك ومتابعة تقدمك. <button className="btn small" onClick={() => go('account')}>إنشاء حساب</button></div>}
       <div className="grid" style={{ marginBottom: 16 }}>
         <div className="card stat"><b>{attempts.length}</b>اختباراً منجزاً</div>
         <div className="card stat"><b>{avg}</b>المعدل من 20</div>
@@ -1208,7 +1245,7 @@ function MyLibrary({ db, update, student, go }) {
       <div className="grid">
         {saves.map((s) => (
           <div className="card" key={s.id}>
-            <span className="chip">{s.itemType === 'book' ? 'كتاب' : s.itemType === 'file' ? 'ملف' : 'منشور'}</span>
+            <span className="chip">{s.itemType === 'book' ? 'كتاب' : s.itemType === 'file' ? 'ملف' : s.itemType === 'shared' ? 'مشاركة طالب' : 'منشور'}</span>
             <h3>{s.title}</h3>
             <button className="btn danger small" onClick={() => update((d) => { d.saves = d.saves.filter((x) => x.id !== s.id); })}>إزالة من مكتبتي</button>
           </div>
@@ -1227,6 +1264,11 @@ function MyLibrary({ db, update, student, go }) {
       </div>
       {!mySummaries.length && <p className="muted">لا ملخصات بعد. أنشئ أول ملخص من قسم تنظيم الملخصات.</p>}
       <p><button className="btn small" onClick={() => go('summaries')}>فتح تنظيم الملخصات</button></p>
+      <h2>مشاركاتي للطلبة ({myShared.length})</h2>
+      <div className="grid">
+        {myShared.map((i) => <div className="card" key={i.id}><span className="chip">{i.kind}</span><h3>{i.title}</h3><p className="muted">{i.moduleName}</p></div>)}
+      </div>
+      <p><button className="btn small" onClick={() => go('shared')}>فتح ملفات ودروس الطلبة</button></p>
       <h2>ملفاتي المنشورة ({myFiles.length})</h2>
       <FileList files={myFiles} db={db} update={update} student={student} />
       <h2>منشوراتي ({myPosts.length})</h2>
@@ -1350,7 +1392,7 @@ function Community({ db, update, student, modules, universities, specialtiesOf, 
     if (!student) { alert('أنشئ حساب طالب أو سجّل الدخول للنشر في المجتمع.'); go('account'); return; }
     if (!title.trim() || !body.trim()) { alert('أدخل عنوان المنشور ومحتواه.'); return; }
     const post = {
-      id: uid(), kind, title, body, author: student.name, authorId: student.id,
+      id: uid(), kind, title, body, author: student.name, authorUsername: student.username, authorId: student.id,
       university: student.university, deptId: mod?.deptId || student.deptId,
       specialty: mod?.specialty || student.specialty, level: mod?.level || student.level,
       semester: mod?.semester || '', moduleId: mod?.id || '', moduleName: mod?.name || '',
@@ -1368,13 +1410,14 @@ function Community({ db, update, student, modules, universities, specialtiesOf, 
     setNotice('نُشر منشورك مباشرة في المجتمع الطلابي.');
   };
   const toggleLike = (postId) => update((d) => {
-    const sid = student?.id || 'guest';
+    const sid = student.id;
     const i = d.likes.findIndex((l) => l.postId === postId && l.studentId === sid);
     if (i >= 0) d.likes.splice(i, 1); else d.likes.push({ id: uid(), postId, studentId: sid });
   });
   return (
     <>
       <h1>المجتمع الطلابي</h1>
+      <div className="notice">تبحث عن ملفات ودروس زملائك؟ <button className="btn small" onClick={() => go('shared')}>ملفات ودروس الطلبة</button></div>
       <div className="card">
         <h3>انشر محتوى</h3>
         <label>نوع المنشور</label>
@@ -1401,7 +1444,7 @@ function Community({ db, update, student, modules, universities, specialtiesOf, 
           <div className="card" key={p.id} style={{ marginBottom: 12 }}>
             <div className="row">
               <span className="avatar">{(p.author || '؟').slice(0, 1)}</span>
-              <div><b>{p.author}</b><div className="muted">{p.university} • {deptName(p.deptId)} • {p.specialty} • {p.level} {p.semester}</div></div>
+              <div><b>{p.author}</b>{p.authorUsername && <span className="muted" dir="ltr"> @{p.authorUsername}</span>}<div className="muted">{p.university} • {deptName(p.deptId)} • {p.specialty} • {p.level} {p.semester}</div></div>
               <span className="chip">{p.kind}</span>
               {p.moduleName && <span className="chip amber">{p.moduleName}</span>}
             </div>
@@ -1411,8 +1454,8 @@ function Community({ db, update, student, modules, universities, specialtiesOf, 
             <div className="row">
               <button className="btn secondary small" onClick={() => toggleLike(p.id)}><Icon name="heart" size={16} /> إعجاب ({likes})</button>
               <button className="btn ghost small" onClick={() => update((d) => {
-                if (!d.saves.some((s) => s.studentId === (student?.id || 'guest') && s.itemId === p.id)) {
-                  d.saves.push({ id: uid(), studentId: student?.id || 'guest', itemType: 'post', itemId: p.id, title: p.title });
+                if (!d.saves.some((s) => s.studentId === student.id && s.itemId === p.id)) {
+                  d.saves.push({ id: uid(), studentId: student.id, itemType: 'post', itemId: p.id, title: p.title });
                 }
               })}><Icon name="bookmark" size={16} /> حفظ</button>
               <button className="btn ghost small" onClick={() => {
@@ -1421,19 +1464,19 @@ function Community({ db, update, student, modules, universities, specialtiesOf, 
                 else { navigator.clipboard?.writeText(`${p.title}\n${p.body}\n${url}`); setNotice('نُسخ المنشور للمشاركة.'); }
               }}><Icon name="share" size={16} /> مشاركة</button>
               <button className="btn ghost small" onClick={() => {
-                update((d) => { d.reports.push({ id: uid(), postId: p.id, title: p.title, by: student?.name || 'زائر', createdAt: new Date().toISOString(), status: 'جديد' }); });
+                update((d) => { d.reports.push({ id: uid(), postId: p.id, title: p.title, by: student.username, createdAt: new Date().toISOString(), status: 'جديد' }); });
                 setNotice('أُرسل البلاغ إلى الإدارة للمراجعة.');
               }}><Icon name="flag" size={16} /> إبلاغ</button>
             </div>
             <div style={{ marginTop: 10 }}>
-              {comments.map((c) => <p key={c.id} className="muted"><b>{c.author}:</b> {c.body}</p>)}
+              {comments.map((c) => <p key={c.id} className="muted"><b>{c.author}</b>{c.authorUsername && <span dir="ltr"> @{c.authorUsername}</span>}: {c.body}</p>)}
               <div className="row">
                 <input style={{ flex: 1, margin: 0 }} placeholder="اكتب تعليقاً…"
                   value={commentText[p.id] || ''} onChange={(e) => setCommentText({ ...commentText, [p.id]: e.target.value })} />
                 <button className="btn small" onClick={() => {
                   if (!commentText[p.id]?.trim()) return;
                   update((d) => {
-                    d.comments.push({ id: uid(), postId: p.id, author: student?.name || 'زائر', authorId: student?.id || '', body: commentText[p.id], createdAt: new Date().toISOString() });
+                    d.comments.push({ id: uid(), postId: p.id, author: student.name, authorUsername: student.username, authorId: student.id, body: commentText[p.id], createdAt: new Date().toISOString() });
                   });
                   setCommentText({ ...commentText, [p.id]: '' });
                 }}>تعليق</button>
@@ -1447,201 +1490,103 @@ function Community({ db, update, student, modules, universities, specialtiesOf, 
   );
 }
 
-function Account({ db, update, student, universities, specialtiesOf, setNotice, go }) {
-  const [mode, setMode] = useState(student ? 'profile' : 'register');
+function Account({ db, update, student, universities, specialtiesOf, setNotice }) {
   const [form, setForm] = useState({
-    name: student?.name || '', email: '', password: '',
-    university: student?.university || universities[0], level: student?.level || '1L',
-    deptId: student?.deptId || 'econ', specialty: student?.specialty || 'جذع مشترك',
+    name: student.name || '', university: student.university || universities[0],
+    level: student.level || '1L', deptId: student.deptId || 'econ',
+    specialty: student.specialty || 'جذع مشترك',
   });
   const [oldPass, setOldPass] = useState('');
   const [newPass, setNewPass] = useState('');
   const [err, setErr] = useState('');
   const set = (k, v) => setForm({ ...form, [k]: v });
-
-  const submit = async () => {
-    setErr('');
-    try {
-      if (mode === 'register') {
-        if (!form.name || !form.email || form.password.length < 6) throw new Error('أدخل الاسم والبريد وكلمة مرور من 6 أحرف على الأقل.');
-        if (supabaseMode) {
-          await supabaseRegister(form);
-          setNotice('أُنشئ حسابك. تحقق من بريدك لتأكيد الحساب إن طُلب، ثم سجّل الدخول.');
-          setMode('login');
-        } else {
-          const next = { ...db };
-          await localRegister(next, form);
-          saveDb(next); update(() => {}); setDbSafe(next);
-          setNotice('مرحباً بك في SEGC! أُنشئ حسابك وضُبطت مقاييسك على جامعتك ومستواك وتخصصك.');
-          go('home');
-        }
-      } else {
-        if (supabaseMode) {
-          const user = await supabaseLogin(form.email, form.password);
-          const profile = await supabaseProfile(user.id);
-          if (profile) update((d) => {
-            const s = { id: profile.id, name: profile.name, email: profile.email, university: profile.university, level: profile.level, deptId: profile.dept_id, specialty: profile.specialty, role: profile.role, active: profile.active, avatar: profile.avatar || '' };
-            d.students = [...d.students.filter((x) => x.id !== s.id), s];
-            d.session = { studentId: s.id };
-          });
-        } else {
-          const next = { ...db };
-          await localLogin(next, form.email, form.password);
-          saveDb(next); setDbSafe(next);
-        }
-        setNotice('تم تسجيل الدخول. مرحباً بعودتك!');
-        go('home');
-      }
-    } catch (e) { setErr(e.message || 'حدث خطأ. حاول مجدداً.'); }
-  };
-  // localRegister/localLogin mutate a copy; push it into React state via update
-  const setDbSafe = (next) => update((d) => { Object.assign(d, next); });
-
-  if (student && mode === 'profile') {
-    const attempts = db.attempts.filter((a) => a.studentId === student.id);
-    const avg = attempts.length ? (attempts.reduce((a, x) => a + x.score20, 0) / attempts.length).toFixed(2) : '—';
-    return (
-      <>
-        <h1>حسابي</h1>
-        <div className="card">
-          <div className="row">
-            <span className="avatar" style={{ width: 64, height: 64, fontSize: 26 }}>{(student.name || '؟').slice(0, 1)}</span>
-            <div><h3 style={{ margin: 0 }}>{student.name}</h3>
-              <p className="muted">{student.email}<br />{student.university} • {levelName(student.level)} • {deptName(student.deptId)} • {student.specialty}</p></div>
-          </div>
-          <div className="grid" style={{ marginTop: 12 }}>
-            <div className="card stat"><b>{attempts.length}</b>اختباراً</div>
-            <div className="card stat"><b>{avg}</b>المعدل /20</div>
-            <div className="card stat"><b>{db.files.filter((f) => f.publisherId === student.id).length}</b>ملفاً منشوراً</div>
-            <div className="card stat"><b>{db.posts.filter((p) => p.authorId === student.id).length}</b>منشوراً</div>
-          </div>
-        </div>
-        <div className="card" style={{ marginTop: 14 }}>
-          <h3>تعديل الملف الدراسي</h3>
-          <label>الاسم</label>
-          <input value={form.name} onChange={(e) => set('name', e.target.value)} />
-          <label>الجامعة</label>
-          <select value={form.university} onChange={(e) => set('university', e.target.value)}>
-            {universities.map((u) => <option key={u}>{u}</option>)}
-          </select>
-          <label>المستوى</label>
-          <select value={form.level} onChange={(e) => set('level', e.target.value)}>
-            {LEVELS.map((l) => <option key={l.id} value={l.id}>{l.id} — {l.name}</option>)}
-          </select>
-          <label>القسم</label>
-          <select value={form.deptId} onChange={(e) => { set('deptId', e.target.value); setForm((f) => ({ ...f, deptId: e.target.value, specialty: 'جذع مشترك' })); }}>
-            {DEPARTMENTS.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-          </select>
-          <label>التخصص</label>
-          <select value={form.specialty} onChange={(e) => set('specialty', e.target.value)}>
-            {specialtiesOf(form.deptId).map((s) => <option key={s}>{s}</option>)}
-          </select>
-          <button className="btn" onClick={async () => {
-            update((d) => {
-              const s = d.students.find((x) => x.id === student.id);
-              Object.assign(s, { name: form.name, university: form.university, level: form.level, deptId: form.deptId, specialty: form.specialty });
-            });
-            if (supabaseMode) {
-              await supabase.from('profiles').update({
-                name: form.name, university: form.university, level: form.level, dept_id: form.deptId, specialty: form.specialty,
-              }).eq('id', student.id);
-            }
-            setNotice('حُفظ ملفك الدراسي.');
-          }}>حفظ الملف</button>
-        </div>
-        <div className="card" style={{ marginTop: 14 }}>
-          <h3>تغيير كلمة المرور</h3>
-          {err && <div className="error">{err}</div>}
-          {!supabaseMode && <><label>كلمة المرور الحالية</label>
-            <input type="password" value={oldPass} onChange={(e) => setOldPass(e.target.value)} /></>}
-          <label>كلمة المرور الجديدة</label>
-          <input type="password" value={newPass} onChange={(e) => setNewPass(e.target.value)} />
-          <button className="btn secondary" onClick={async () => {
-            setErr('');
-            try {
-              if (newPass.length < 6) throw new Error('كلمة المرور الجديدة يجب أن تكون 6 أحرف على الأقل.');
-              if (supabaseMode) {
-                const { error } = await supabase.auth.updateUser({ password: newPass });
-                if (error) throw error;
-              } else {
-                const next = { ...db };
-                const s = next.students.find((x) => x.id === student.id);
-                await localChangePassword(next, s, oldPass, newPass);
-                saveDb(next); setDbSafe(next);
-              }
-              setOldPass(''); setNewPass('');
-              setNotice('غُيّرت كلمة المرور بنجاح.');
-            } catch (e) { setErr(e.message); }
-          }}>تغيير كلمة المرور</button>
-        </div>
-      </>
-    );
-  }
-
+  const attempts = db.attempts.filter((a) => a.studentId === student.id);
+  const avg = attempts.length ? (attempts.reduce((a, x) => a + x.score20, 0) / attempts.length).toFixed(2) : '—';
   return (
     <>
-      <h1>{mode === 'register' ? 'إنشاء حساب طالب' : 'تسجيل الدخول'}</h1>
+      <h1>حسابي</h1>
       <div className="notice">
-        حسابك هنا هو حساب <b>SEGC</b> الخاص بالمنصة فقط — لا تحتاج إلى تسجيل الدخول إلى Muse AI أو أي منصة أخرى.
-        {supabaseMode ? ' الحسابات محفوظة سحابياً عبر Supabase.' : ' الوضع الحالي محلي: الحساب محفوظ على هذا الجهاز حتى يتم ربط Supabase (انظر README).'}
-      </div>
-      <div className="tabs">
-        <button className={`tab ${mode === 'register' ? 'active' : ''}`} onClick={() => setMode('register')}>إنشاء حساب</button>
-        <button className={`tab ${mode === 'login' ? 'active' : ''}`} onClick={() => setMode('login')}>تسجيل الدخول</button>
+        حسابك هو حساب <b>SEGC</b> باسم المستخدم وكلمة السر فقط، دون بريد إلكتروني.
+        {supabaseMode
+          ? ' الحساب والمشاركات محفوظة سحابياً عبر Supabase وتظهر لبقية الطلبة.'
+          : ' الوضع الحالي محلي: الحساب والمشاركات على هذا الجهاز حتى يتم ربط Supabase، وعندها تتشارك بين كل الطلبة والأجهزة.'}
       </div>
       <div className="card">
+        <div className="row">
+          <span className="avatar" style={{ width: 64, height: 64, fontSize: 26 }}>{(student.name || student.username || '؟').slice(0, 1)}</span>
+          <div><h3 style={{ margin: 0 }}>{student.name}</h3>
+            <p className="muted"><span dir="ltr">@{student.username}</span><br />
+              {student.university} • {levelName(student.level)} • {deptName(student.deptId)} • {student.specialty}</p></div>
+        </div>
+        <div className="grid" style={{ marginTop: 12 }}>
+          <div className="card stat"><b>{attempts.length}</b>اختباراً</div>
+          <div className="card stat"><b>{avg}</b>المعدل /20</div>
+          <div className="card stat"><b>{(db.sharedItems || []).filter((i) => i.publisherId === student.id).length + db.files.filter((f) => f.publisherId === student.id).length}</b>ملفاً ودرساً منشوراً</div>
+          <div className="card stat"><b>{db.posts.filter((p) => p.authorId === student.id).length}</b>منشوراً</div>
+        </div>
+      </div>
+      <div className="card" style={{ marginTop: 14 }}>
+        <h3>تعديل الملف الدراسي</h3>
+        <label>اسم المستخدم (لا يتغير)</label>
+        <input dir="ltr" value={student.username} disabled />
+        <label>الاسم الكامل</label>
+        <input value={form.name} onChange={(e) => set('name', e.target.value)} />
+        <label>الجامعة</label>
+        <select value={form.university} onChange={(e) => set('university', e.target.value)}>
+          {universities.map((u) => <option key={u}>{u}</option>)}
+        </select>
+        <label>المستوى</label>
+        <select value={form.level} onChange={(e) => set('level', e.target.value)}>
+          {LEVELS.map((l) => <option key={l.id} value={l.id}>{l.id} — {l.name}</option>)}
+        </select>
+        <label>القسم</label>
+        <select value={form.deptId} onChange={(e) => setForm((f) => ({ ...f, deptId: e.target.value, specialty: 'جذع مشترك' }))}>
+          {DEPARTMENTS.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+        </select>
+        <label>التخصص</label>
+        <select value={form.specialty} onChange={(e) => set('specialty', e.target.value)}>
+          {specialtiesOf(form.deptId).map((s) => <option key={s}>{s}</option>)}
+        </select>
+        <button className="btn" onClick={async () => {
+          update((d) => {
+            const x = d.students.find((y) => y.id === student.id);
+            Object.assign(x, { name: form.name, university: form.university, level: form.level, deptId: form.deptId, specialty: form.specialty });
+          });
+          if (supabaseMode) {
+            await supabase.from('profiles').update({
+              name: form.name, university: form.university, level: form.level,
+              dept_id: form.deptId, specialty: form.specialty,
+            }).eq('id', student.id);
+          }
+          setNotice('حُفظ ملفك الدراسي.');
+        }}>حفظ الملف</button>
+      </div>
+      <div className="card" style={{ marginTop: 14 }}>
+        <h3>تغيير كلمة السر</h3>
         {err && <div className="error">{err}</div>}
-        {mode === 'register' && <><label>الاسم الكامل</label>
-          <input value={form.name} onChange={(e) => set('name', e.target.value)} /></>}
-        <label>البريد الإلكتروني</label>
-        <input type="email" value={form.email} onChange={(e) => set('email', e.target.value)} />
-        <label>كلمة المرور</label>
-        <input type="password" value={form.password} onChange={(e) => set('password', e.target.value)} />
-        {mode === 'register' && (
-          <>
-            <label>الجامعة</label>
-            <select value={form.university} onChange={(e) => set('university', e.target.value)}>
-              {universities.map((u) => <option key={u}>{u}</option>)}
-            </select>
-            <label>المستوى الدراسي</label>
-            <select value={form.level} onChange={(e) => set('level', e.target.value)}>
-              {LEVELS.map((l) => <option key={l.id} value={l.id}>{l.id} — {l.name}</option>)}
-            </select>
-            <label>القسم</label>
-            <select value={form.deptId} onChange={(e) => setForm((f) => ({ ...f, deptId: e.target.value, specialty: 'جذع مشترك' }))}>
-              {DEPARTMENTS.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-            </select>
-            <label>التخصص</label>
-            <select value={form.specialty} onChange={(e) => set('specialty', e.target.value)}>
-              {specialtiesOf(form.deptId).map((s) => <option key={s}>{s}</option>)}
-            </select>
-          </>
-        )}
-        <button className="btn" style={{ width: '100%' }} onClick={submit}>
-          {mode === 'register' ? 'إنشاء الحساب' : 'تسجيل الدخول'}
-        </button>
-        <div style={{ height: 10 }} />
-        {supabaseMode ? (
-          <button className="btn ghost" style={{ width: '100%' }} onClick={async () => {
-            try { await supabaseGoogleLogin(); } catch (e) { setErr(e.message); }
-          }}><Icon name="lock" size={17} /> المتابعة بواسطة Google</button>
-        ) : (
-          <>
-            <button className="btn ghost" style={{ width: '100%' }} disabled><Icon name="lock" size={17} /> المتابعة بواسطة Google</button>
-            <p className="muted">تسجيل الدخول بواسطة Google يتفعّل بعد ربط Supabase وتفعيل Google OAuth (الخطوات في README). لن نضع زراً شكلياً لا يعمل.</p>
-          </>
-        )}
-        {mode === 'login' && (
-          <p className="muted">
-            نسيت كلمة المرور؟ {supabaseMode
-              ? <button className="btn ghost small" onClick={async () => {
-                  if (!form.email) { setErr('أدخل بريدك أولاً.'); return; }
-                  const { error } = await supabase.auth.resetPasswordForEmail(form.email, { redirectTo: window.location.origin });
-                  if (error) setErr(error.message); else setNotice('أُرسل رابط استرجاع كلمة المرور إلى بريدك.');
-                }}>إرسال رابط الاسترجاع</button>
-              : 'في الوضع المحلي لا يمكن الاسترجاع بالبريد؛ اطلب من الإدارة إعادة تعيين حسابك، أو فعّل Supabase لاسترجاع حقيقي بالبريد.'}
-          </p>
-        )}
+        {!supabaseMode && <><label>كلمة السر الحالية</label>
+          <input type="password" dir="ltr" value={oldPass} onChange={(e) => setOldPass(e.target.value)} /></>}
+        <label>كلمة السر الجديدة</label>
+        <input type="password" dir="ltr" value={newPass} onChange={(e) => setNewPass(e.target.value)} />
+        <button className="btn secondary" onClick={async () => {
+          setErr('');
+          try {
+            if (newPass.length < 6) throw new Error('كلمة السر الجديدة يجب أن تكون 6 أحرف على الأقل.');
+            if (supabaseMode) {
+              const { error } = await supabase.auth.updateUser({ password: newPass });
+              if (error) throw error;
+            } else {
+              const next = JSON.parse(JSON.stringify(db));
+              const x = next.students.find((y) => y.id === student.id);
+              await localChangePassword(next, x, oldPass, newPass);
+              saveDb(next);
+              update((d) => { Object.assign(d, next); });
+            }
+            setOldPass(''); setNewPass('');
+            setNotice('غُيّرت كلمة السر بنجاح.');
+          } catch (e) { setErr(e.message); }
+        }}>تغيير كلمة السر</button>
+        <p className="muted">احفظ كلمة سرك جيداً: دون بريد إلكتروني لا توجد استعادة تلقائية، والإدارة وحدها تستطيع إعادة تعيينها في الوضع السحابي.</p>
       </div>
     </>
   );
@@ -1714,21 +1659,22 @@ function Admin({ db, update, student, modules, universities, specialtiesOf, ques
           <div className="card stat"><b>{db.attempts.length}</b>اختباراً منجزاً</div>
           <div className="card stat"><b>{db.posts.length}</b>منشوراً</div>
           <div className="card stat"><b>{db.files.length}</b>ملفاً</div>
+          <div className="card stat"><b>{(db.sharedItems || []).length}</b>مشاركة طالب</div>
           <div className="card stat"><b>{BOOKS_SEED.length + db.books.length}</b>كتاباً ومرجعاً</div>
-          <div className="card stat"><b>{db.reports.filter((r) => r.status === 'جديد').length}</b>بلاغاً جديداً</div>
+          <div className="card stat"><b>{db.reports.filter((r) => r.status === 'جديد').length + (db.sharedReports || []).filter((r) => r.status === 'جديد').length}</b>بلاغاً جديداً</div>
         </div>
       )}
 
       {tab === 'students' && (
         <div className="card"><table>
-          <thead><tr><th>الطالب</th><th>البريد</th><th>المستوى والتخصص</th><th>الاختبارات</th><th>المعدل</th><th>الحالة</th><th>إجراءات</th></tr></thead>
+          <thead><tr><th>الطالب</th><th>اسم المستخدم</th><th>المستوى والتخصص</th><th>الاختبارات</th><th>المعدل</th><th>الحالة</th><th>إجراءات</th></tr></thead>
           <tbody>
             {db.students.map((s) => {
               const at = db.attempts.filter((a) => a.studentId === s.id);
               const avg = at.length ? (at.reduce((a, x) => a + x.score20, 0) / at.length).toFixed(2) : '—';
               return (
                 <tr key={s.id}>
-                  <td>{s.name}</td><td>{s.email}</td><td>{s.level} • {s.specialty}</td>
+                  <td>{s.name}</td><td dir="ltr">@{s.username}</td><td>{s.level} • {s.specialty}</td>
                   <td>{at.length}</td><td>{avg}</td><td>{s.active ? 'مفعّل' : 'موقوف'}</td>
                   <td><div className="row">
                     <button className="btn secondary small" onClick={() => update((d) => {
@@ -1943,6 +1889,24 @@ function Admin({ db, update, student, modules, universities, specialtiesOf, ques
                 <button className="btn danger small" onClick={() => update((d) => { d.files = d.files.filter((x) => x.id !== f.id); })}>حذف</button>
               </div>
             ))}
+          </div>
+          <div className="card" style={{ marginTop: 12 }}>
+            <h3>مشاركات الطلبة — ملفات ودروس ({(db.sharedItems || []).length})</h3>
+            {(db.sharedItems || []).map((i) => (
+              <div className="row" key={i.id} style={{ justifyContent: 'space-between' }}>
+                <span>{i.title} — {i.publisher} <span dir="ltr">@{i.publisherUsername}</span></span>
+                <button className="btn danger small" onClick={() => update((d) => { d.sharedItems = d.sharedItems.filter((x) => x.id !== i.id); })}>حذف</button>
+              </div>
+            ))}
+            {(db.sharedReports || []).map((r) => (
+              <div className="row" key={r.id} style={{ justifyContent: 'space-between' }}>
+                <span className="icon-title"><Icon name="flag" size={16} /> بلاغ مشاركة: {r.title} — {r.by} ({r.status})</span>
+                <button className="btn secondary small" onClick={() => update((d) => {
+                  const x = d.sharedReports.find((y) => y.id === r.id); x.status = 'تمت المراجعة';
+                })}>تمت المراجعة</button>
+              </div>
+            ))}
+            {supabaseMode && <p className="muted">في الوضع السحابي تُحذف مشاركات الطلبة من قسم «ملفات ودروس الطلبة» نفسه (زر حذف يظهر للمدير)، وتُدار البلاغات من جدول shared_reports.</p>}
           </div>
           <div className="card" style={{ marginTop: 12 }}>
             <h3>الكتب المضافة ({db.books.length})</h3>

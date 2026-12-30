@@ -16,6 +16,7 @@ const dict = {
   library: { ar: 'المكتبة الجامعية', fr: 'Bibliothèque', en: 'Library' },
   ai: { ar: 'مساعد الذكاء الاصطناعي', fr: 'Assistant IA', en: 'AI Assistant' },
   community: { ar: 'المجتمع الطلابي', fr: 'Communauté', en: 'Community' },
+  shared: { ar: 'ملفات ودروس الطلبة', fr: 'Fichiers et cours des étudiants', en: 'Student files & lessons' },
   account: { ar: 'حسابي', fr: 'Mon compte', en: 'My account' },
   myLibrary: { ar: 'مكتبتي', fr: 'Ma bibliothèque', en: 'My library' },
   summaries: { ar: 'تنظيم الملخصات', fr: 'Mes résumés', en: 'Summaries' },

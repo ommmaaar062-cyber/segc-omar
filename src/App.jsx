@@ -12,6 +12,7 @@ import {
 import { LANGS, t } from './i18n.js';
 import * as AI from './ai.js';
 import { Icon, IconTile } from './icons.jsx';
+import { useStudyReminder } from './reminder.js';
 
 const CATALOG = buildCatalog();
 const deptName = (id) => DEPARTMENTS.find((d) => d.id === id)?.name || id;
@@ -36,6 +37,8 @@ export default function App() {
   const [testModule, setTestModule] = useState(null);
   const [installEvt, setInstallEvt] = useState(null);
   const [notice, setNotice] = useState('');
+  const [quickTestKey, setQuickTestKey] = useState(0);
+  const reminder = useStudyReminder();
 
   const update = (mutate) => {
     const next = { ...db };
@@ -111,6 +114,18 @@ export default function App() {
   const openSpecialty = (deptId, name, level) => { setSelDept(deptId); setSelSpec({ name, level }); go('specialty'); };
   const openModulesPreset = (preset) => { setModulesPreset({ ...preset, key: Date.now() }); go('modules'); };
   const navActive = (id) => page === id || (id === 'departments' && (page === 'department' || page === 'specialty'));
+  const startQuickTest = () => { setTestModule(null); setQuickTestKey(Date.now()); go('tests'); };
+
+  // Notification click opens the app with ?quicktest=1 (or #quicktest):
+  // clean the URL and start «اختبر نفسك» automatically.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('quicktest') || window.location.hash.includes('quicktest')) {
+      window.history.replaceState(null, '', window.location.pathname);
+      startQuickTest();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div className="layout">
@@ -163,7 +178,8 @@ export default function App() {
 
         {page === 'home' && (
           <Home lang={lang} db={db} student={student} modules={modules} go={go} openModule={openModule}
-            openDept={openDept} specialtiesOf={specialtiesOf} installEvt={installEvt} setInstallEvt={setInstallEvt} />
+            openDept={openDept} specialtiesOf={specialtiesOf} installEvt={installEvt} setInstallEvt={setInstallEvt}
+            reminder={reminder} startQuickTest={startQuickTest} />
         )}
         {page === 'departments' && <Departments modules={modules} openDept={openDept} specialtiesOf={specialtiesOf} />}
         {page === 'department' && selDept && (
@@ -186,7 +202,7 @@ export default function App() {
         {page === 'lectures' && <Lectures db={db} modules={modules} openModule={openModule} />}
         {page === 'tests' && (
           <Tests db={db} update={update} student={student} modules={modules} questionsOf={questionsOf}
-            presetModule={testModule} setNotice={setNotice} go={go} />
+            presetModule={testModule} quickTestKey={quickTestKey} setNotice={setNotice} go={go} />
         )}
         {page === 'library' && <Library db={db} update={update} student={student} setNotice={setNotice} />}
         {page === 'myLibrary' && <MyLibrary db={db} update={update} student={student} go={go} />}
@@ -216,7 +232,7 @@ export default function App() {
   );
 }
 
-function Home({ lang, db, student, modules, go, openModule, openDept, specialtiesOf, installEvt, setInstallEvt }) {
+function Home({ lang, db, student, modules, go, openModule, openDept, specialtiesOf, installEvt, setInstallEvt, reminder, startQuickTest }) {
   const myAttempts = student ? db.attempts.filter((a) => a.studentId === student.id) : [];
   const avg = myAttempts.length ? (myAttempts.reduce((a, x) => a + x.score20, 0) / myAttempts.length).toFixed(2) : '—';
   const myModules = student
@@ -234,6 +250,9 @@ function Home({ lang, db, student, modules, go, openModule, openDept, specialtie
         <div className="row" style={{ marginTop: 14 }}>
           <button className="btn secondary" onClick={() => go('modules')}>تصفح المقاييس</button>
           <button className="btn ghost" style={{ color: '#fff', borderColor: '#fff' }} onClick={() => go('tests')}>ابدأ اختباراً</button>
+          <button className="btn ghost" style={{ color: '#fff', borderColor: '#ffd166' }} onClick={startQuickTest}>
+            <Icon name="target" size={18} /> اختبر نفسك
+          </button>
           {installEvt && (
             <button className="btn ghost" style={{ color: '#fff', borderColor: '#fff' }}
               onClick={async () => { installEvt.prompt(); await installEvt.userChoice; setInstallEvt(null); }}>
@@ -247,6 +266,7 @@ function Home({ lang, db, student, modules, go, openModule, openDept, specialtie
         <span className="muted">اسحب أفقياً ثم ادخل إلى تخصصك</span>
       </div>
       <DeptRow modules={modules} specialtiesOf={specialtiesOf} openDept={openDept} />
+      <StudyReminderCard reminder={reminder} startQuickTest={startQuickTest} />
       <div className="grid" style={{ marginBottom: 16 }}>
         <div className="card stat"><IconTile name="books" tone="blue" size={44} /><b>{modules.length}</b>مقياساً</div>
         <div className="card stat"><IconTile name="clipboard-check" tone="green" size={44} /><b>{modules.length * 50}+</b>سؤال QCM</div>
@@ -269,6 +289,63 @@ function Home({ lang, db, student, modules, go, openModule, openDept, specialtie
         يجب ضبطه وفق عرض التكوين الرسمي لكل جامعة وسنة جامعية.
       </div>
     </>
+  );
+}
+
+function StudyReminderCard({ reminder, startQuickTest }) {
+  const { enabled, permission, supported, message, lastShown, toggle, testNow } = reminder;
+  const status = !supported
+    ? 'غير مدعوم في هذا المتصفح'
+    : permission === 'denied'
+      ? 'الإشعارات محظورة'
+      : enabled
+        ? 'مفعّل — كل ساعة'
+        : 'غير مفعّل';
+  return (
+    <section className="card reminder-card" aria-label="منبه الدراسة">
+      <div className="reminder-head">
+        <IconTile name={enabled ? 'bell-ring' : 'alarm-clock'} tone="gold" size={52} />
+        <div className="reminder-title">
+          <h2>منبه الدراسة — نوض تقرا</h2>
+          <p className="muted">
+            فعّل المنبه ليصلك إشعار «نوض تقرا» كل ساعة يذكّرك بالمراجعة،
+            واضغط على الإشعار لتبدأ «اختبر نفسك» مباشرة في 10 أسئلة سريعة.
+          </p>
+        </div>
+        <span className={`chip ${enabled && permission === 'granted' ? 'green' : 'amber'}`}>{status}</span>
+      </div>
+      <div className="reminder-actions">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={enabled}
+          aria-label="تفعيل منبه الدراسة كل ساعة"
+          className={`switch ${enabled ? 'on' : ''}`}
+          onClick={toggle}
+        >
+          <span className="switch-track"><span className="switch-knob" /></span>
+          <span className="switch-label">{enabled ? 'المنبه مفعّل' : 'فعّل المنبه'}</span>
+        </button>
+        <button className="btn secondary" onClick={testNow}>
+          <Icon name="bell" size={18} /> جرّب الإشعار الآن
+        </button>
+        <button className="btn" onClick={startQuickTest}>
+          <Icon name="target" size={18} /> اختبر نفسك
+        </button>
+      </div>
+      {enabled && lastShown > 0 && (
+        <p className="muted" style={{ margin: '8px 0 0' }}>
+          آخر تذكير: {new Date(lastShown).toLocaleTimeString('ar-DZ', { hour: '2-digit', minute: '2-digit' })}
+          {' '}— التذكير التالي بعد ساعة تقريباً.
+        </p>
+      )}
+      {message && <div className="notice" style={{ marginBottom: 0 }}>{message}</div>}
+      <p className="muted" style={{ margin: '10px 0 0', fontSize: 13.5, lineHeight: 1.8 }}>
+        ملاحظة: التذكير يظهر كل ساعة أثناء نشاط التطبيق أو المتصفح، وعند إعادة فتح
+        التطبيق بعد مرور ساعة. التوقيت الدقيق في الخلفية يعتمد على هاتفك ومتصفحك،
+        وتثبيت التطبيق على الهاتف والسماح بالإشعارات يعطي أفضل نتيجة.
+      </p>
+    </section>
   );
 }
 
@@ -727,7 +804,7 @@ function Lectures({ db, modules, openModule }) {
   );
 }
 
-function Tests({ db, update, student, modules, questionsOf, presetModule, setNotice, go }) {
+function Tests({ db, update, student, modules, questionsOf, presetModule, quickTestKey, setNotice, go }) {
   const [modId, setModId] = useState(presetModule?.id || modules[0]?.id);
   const [mode, setMode] = useState('random20');
   const [chapter, setChapter] = useState('');
@@ -738,6 +815,7 @@ function Tests({ db, update, student, modules, questionsOf, presetModule, setNot
   const [answers, setAnswers] = useState({});
   const [seconds, setSeconds] = useState(0);
   const [result, setResult] = useState(null);
+  const [sessionMode, setSessionMode] = useState('');
   const mod = modules.find((m) => m.id === modId) || modules[0];
 
   useEffect(() => { if (presetModule) setModId(presetModule.id); }, [presetModule]);
@@ -754,21 +832,61 @@ function Tests({ db, update, student, modules, questionsOf, presetModule, setNot
     const count = mode === 'full50' ? 50 : mode === 'random10' ? 10 : mode === 'random30' ? 30 : 20;
     qs = [...qs].sort(() => Math.random() - 0.5).slice(0, Math.min(count, qs.length));
     if (!qs.length) { alert('لا توجد أسئلة مطابقة لهذا الاختيار.'); return; }
+    setSessionMode(mode);
     setSession(qs); setIdx(0); setAnswers({}); setSeconds(0); setResult(null);
   };
+
+  // «اختبر نفسك»: quick 10-question test, mixed modules — from the
+  // student's specialty when logged in, otherwise from the whole catalog.
+  const startQuick = () => {
+    let pool = modules;
+    if (student) {
+      const mine = modules.filter((m) => m.deptId === student.deptId && m.level === student.level &&
+        (m.specialty === student.specialty || m.specialty === 'جذع مشترك' || m.specialty.startsWith('مسار')));
+      const dept = modules.filter((m) => m.deptId === student.deptId);
+      pool = mine.length >= 5 ? mine : (dept.length ? dept : modules);
+    }
+    const shuffled = [...pool].sort(() => Math.random() - 0.5);
+    const qs = [];
+    let round = 0;
+    while (qs.length < 10 && shuffled.length) {
+      for (const m of shuffled) {
+        if (qs.length >= 10) break;
+        const bank = questionsOf(m);
+        if (!bank.length) continue;
+        const q = bank[(Math.floor(Math.random() * bank.length) + round) % bank.length];
+        if (qs.some((x) => x.id === q.id)) continue;
+        qs.push({ ...q, moduleName: m.name });
+      }
+      round += 1;
+      if (round > 5) break;
+    }
+    if (!qs.length) { alert('لا توجد أسئلة متاحة حالياً.'); return; }
+    setSessionMode('quick10');
+    setSession(qs); setIdx(0); setAnswers({}); setSeconds(0); setResult(null);
+  };
+
+  useEffect(() => {
+    if (quickTestKey) startQuick();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quickTestKey]);
 
   const finish = () => {
     const correct = session.filter((q) => answers[q.id] === q.correctIndex).length;
     const score20 = Math.round((correct / session.length) * 20 * 100) / 100;
+    const isQuick = sessionMode === 'quick10';
     const attempt = {
-      id: uid(), studentId: student?.id || 'guest', moduleId: mod.id, moduleName: mod.name,
-      total: session.length, correct, score20, seconds, mode, createdAt: new Date().toISOString(),
+      id: uid(), studentId: student?.id || 'guest',
+      moduleId: isQuick ? 'quicktest' : mod.id,
+      moduleName: isQuick ? 'اختبر نفسك — اختبار سريع مختلط' : mod.name,
+      total: session.length, correct, score20, seconds,
+      mode: sessionMode || mode, createdAt: new Date().toISOString(),
     };
     update((d) => { d.attempts.push(attempt); });
     if (supabaseMode && student) {
       supabase.from('attempts').insert({
-        student_id: student.id, module_id: mod.id, module_name: mod.name,
-        total: attempt.total, correct, score20, seconds, mode,
+        student_id: student.id, module_id: attempt.moduleId, module_name: attempt.moduleName,
+        total: attempt.total, correct, score20, seconds, mode: attempt.mode,
       }).then(() => {});
     }
     setResult(attempt);
@@ -780,6 +898,23 @@ function Tests({ db, update, student, modules, questionsOf, presetModule, setNot
   return (
     <>
       <h1>الاختبارات</h1>
+      {!session && (
+        <div className="card reminder-card" style={{ marginBottom: 14 }}>
+          <div className="reminder-head">
+            <IconTile name="target" tone="green" size={48} />
+            <div className="reminder-title">
+              <h2 style={{ margin: 0 }}>اختبر نفسك</h2>
+              <p className="muted" style={{ margin: '4px 0 0' }}>
+                اختبار سريع من 10 أسئلة مختلطة{student ? ' من تخصصك' : ' من مختلف المقاييس'}،
+                مع التصحيح الفوري والشرح ونتيجة من 20.
+              </p>
+            </div>
+            <button className="btn" onClick={startQuick}>
+              <Icon name="target" size={18} /> ابدأ الآن
+            </button>
+          </div>
+        </div>
+      )}
       {!session && (
         <div className="card">
           <label>المقياس</label>
@@ -825,7 +960,7 @@ function Tests({ db, update, student, modules, questionsOf, presetModule, setNot
             <span className="chip amber">{session[idx].difficulty}</span>
           </div>
           <div className="progress"><div style={{ width: `${((idx + 1) / session.length) * 100}%` }} /></div>
-          <p className="muted">{session[idx].chapter}</p>
+          <p className="muted">{session[idx].moduleName ? `${session[idx].moduleName} • ` : ''}{session[idx].chapter}</p>
           <h3>{session[idx].text}</h3>
           {session[idx].options.map((o, i) => (
             <button key={i} className={`option ${answers[session[idx].id] === i ? 'selected' : ''}`}
@@ -850,7 +985,8 @@ function Tests({ db, update, student, modules, questionsOf, presetModule, setNot
             <b>{result.score20} / 20</b>
             <p className="muted">أجبت صحيحاً عن {result.correct} من {result.total} سؤالاً في {Math.floor(result.seconds / 60)} دقيقة و{result.seconds % 60} ثانية. حُفظت نتيجتك في حسابك.</p>
             <div className="row" style={{ justifyContent: 'center' }}>
-              <button className="btn" onClick={() => { setSession(null); setResult(null); }}>اختبار جديد</button>
+              <button className="btn" onClick={() => { setSession(null); setResult(null); setSessionMode(''); }}>اختبار جديد</button>
+              <button className="btn secondary" onClick={startQuick}><Icon name="target" size={18} /> اختبر نفسك مرة أخرى</button>
             </div>
           </div>
           <h2>مراجعة الإجابات والشرح</h2>

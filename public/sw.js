@@ -1,4 +1,4 @@
-const CACHE = 'segc-v4';
+const CACHE = 'segc-v5';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -11,6 +11,55 @@ self.addEventListener('activate', (e) => {
       .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
+});
+
+// «نوض تقرا» study reminder: clicking the notification (or its
+// «اختبر نفسك» action) opens/focuses the app and starts a quick test.
+// The URL is resolved against the service worker scope, so it works
+// under the GitHub Pages subpath (/segc-omar/) and at a domain root.
+function quickTestUrl() {
+  return new URL('./?quicktest=1', self.registration.scope).href;
+}
+
+function showStudyReminder() {
+  return self.registration.showNotification('نوض تقرا', {
+    body: 'حان وقت المراجعة. افتح SEGC واختبر نفسك في 10 أسئلة سريعة.',
+    icon: new URL('./icons/icon-192.png', self.registration.scope).href,
+    badge: new URL('./icons/icon-192.png', self.registration.scope).href,
+    tag: 'segc-study-reminder',
+    renotify: true,
+    dir: 'rtl',
+    lang: 'ar',
+    data: { url: quickTestUrl() },
+    actions: [{ action: 'quicktest', title: 'اختبر نفسك' }],
+  });
+}
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const target = (e.notification.data && e.notification.data.url) || quickTestUrl();
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (clients) => {
+      for (const client of clients) {
+        if (client.url.startsWith(self.registration.scope) && 'focus' in client) {
+          try {
+            if ('navigate' in client) await client.navigate(target);
+          } catch (err) { /* fall through to focus */ }
+          return client.focus();
+        }
+      }
+      if (self.clients.openWindow) return self.clients.openWindow(target);
+      return undefined;
+    })
+  );
+});
+
+// Periodic Background Sync (installed PWA, supporting browsers only):
+// the browser decides the real cadence; the page timers are the fallback.
+self.addEventListener('periodicsync', (e) => {
+  if (e.tag === 'segc-study-reminder') {
+    e.waitUntil(showStudyReminder());
+  }
 });
 
 self.addEventListener('fetch', (e) => {

@@ -226,3 +226,49 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--sky); outline-o
 @media (max-width: 899px) {
   .spec-card { flex-basis: 72%; }
 }
+
+/* Study reminder «منبه الدراسة — نوض تقرا» + quick test */
+.reminder-card {
+  margin: 0 0 16px;
+  border: 1px solid color-mix(in srgb, #f2b705 55%, var(--border));
+  background:
+    linear-gradient(135deg, color-mix(in srgb, #ffd166 14%, transparent), transparent 55%),
+    var(--card);
+}
+.reminder-head { display: flex; align-items: flex-start; gap: 14px; flex-wrap: wrap; }
+.reminder-head .icon-tile { flex: none; }
+.reminder-title { flex: 1 1 260px; min-width: 0; }
+.reminder-title h2 { margin: 2px 0 6px; font-size: 20px; }
+.reminder-title p { margin: 0; line-height: 1.8; }
+.reminder-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; }
+.reminder-actions .btn { min-height: 48px; }
+.switch {
+  display: inline-flex; align-items: center; gap: 10px;
+  min-height: 48px; padding: 6px 16px;
+  border: 1px solid var(--border); border-radius: 999px;
+  background: var(--card); color: var(--text);
+  font: inherit; font-weight: 800; font-size: 15px; cursor: pointer;
+  transition: background .18s ease, border-color .18s ease, color .18s ease;
+}
+.switch-track {
+  position: relative; flex: none;
+  width: 52px; height: 30px; border-radius: 999px;
+  background: var(--border); transition: background .18s ease;
+}
+.switch-knob {
+  position: absolute; top: 3px; inset-inline-start: 3px;
+  width: 24px; height: 24px; border-radius: 50%;
+  background: #fff; box-shadow: 0 2px 6px rgba(11, 35, 80, .35);
+  transition: transform .18s ease;
+}
+.switch.on { background: linear-gradient(135deg, var(--blue), var(--sky)); color: #fff; border-color: transparent; }
+.switch.on .switch-track { background: rgba(255, 255, 255, .35); }
+.switch.on .switch-knob { transform: translateX(-22px); }
+[dir="ltr"] .switch.on .switch-knob { transform: translateX(22px); }
+.switch:focus-visible, .reminder-actions .btn:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--sky) 65%, transparent);
+  outline-offset: 2px;
+}
+@media (max-width: 560px) {
+  .reminder-actions .btn, .reminder-actions .switch { flex: 1 1 100%; justify-content: center; }
+}

@@ -45,6 +45,10 @@ const PATHS = {
   award: <><circle cx="12" cy="9" r="5.5" /><path d="m8.8 13.5-2 7.5 5.2-3 5.2 3-2-7.5" /></>,
   calendar: <><rect x="3.5" y="5" width="17" height="16" rx="2" /><path d="M3.5 10h17M8 3v4M16 3v4" /></>,
   layers: <><path d="m12 3 9.5 5L12 13 2.5 8 12 3Z" /><path d="m2.5 13 9.5 5 9.5-5" /></>,
+  bell: <><path d="M6 9.5a6 6 0 0 1 12 0c0 4 1.5 5.5 1.5 5.5h-15S6 13.5 6 9.5Z" /><path d="M10 19a2.2 2.2 0 0 0 4 0" /><path d="M12 3.5v1" /></>,
+  'bell-ring': <><path d="M6 9.5a6 6 0 0 1 12 0c0 4 1.5 5.5 1.5 5.5h-15S6 13.5 6 9.5Z" /><path d="M10 19a2.2 2.2 0 0 0 4 0" /><path d="M4 4.5C3 6 2.5 7.8 2.5 9.5M20 4.5c1 1.5 1.5 3.3 1.5 5" /></>,
+  'alarm-clock': <><circle cx="12" cy="13.5" r="7" /><path d="M12 10v3.5l2.5 1.5" /><path d="m5.5 3.5-2 2.5M18.5 3.5l2 2.5" /><path d="m7 20-1.5 2M17 20l1.5 2" /></>,
+  target: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5.5" /><circle cx="12" cy="12" r="2" /></>,
 };
 
 export function Icon({ name, size = 20, className = '', strokeWidth = 1.9, variant = 'line' }) {

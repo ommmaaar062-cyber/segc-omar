@@ -11,6 +11,7 @@ import {
 } from './store.js';
 import { LANGS, t } from './i18n.js';
 import * as AI from './ai.js';
+import { Icon } from './icons.jsx';
 
 const CATALOG = buildCatalog();
 const deptName = (id) => DEPARTMENTS.find((d) => d.id === id)?.name || id;
@@ -89,9 +90,9 @@ export default function App() {
   };
 
   const nav = [
-    ['home', '🏠'], ['departments', '🎓'], ['modules', '📚'], ['lectures', '🎙️'],
-    ['tests', '📝'], ['library', '🏛️'], ['ai', '🤖'], ['community', '👥'],
-    ['myLibrary', '🔖'], ['account', '👤'], ['admin', '🛠️'],
+    ['home', 'home'], ['departments', 'graduation-cap'], ['modules', 'books'], ['lectures', 'mic'],
+    ['tests', 'clipboard-check'], ['library', 'landmark'], ['ai', 'sparkles'], ['community', 'users'],
+    ['myLibrary', 'bookmark'], ['account', 'user'], ['admin', 'settings'],
   ];
   const go = (p) => { setPage(p); window.scrollTo(0, 0); };
   const openModule = (mod) => { setSelModule(mod); go('module'); };
@@ -106,13 +107,13 @@ export default function App() {
         <p className="muted" style={{ fontSize: 12.5 }}>{supabaseMode ? t(lang, 'cloudMode') : t(lang, 'localMode')}</p>
         {nav.map(([id, ico]) => (
           <button key={id} className={`navbtn ${page === id ? 'active' : ''}`} onClick={() => go(id)}>
-            <span>{ico}</span>{t(lang, id)}
+            <span className="ico"><Icon name={ico} size={21} /></span>{t(lang, id)}
           </button>
         ))}
         {installEvt && (
           <button className="btn" style={{ width: '100%', marginTop: 12 }}
             onClick={async () => { installEvt.prompt(); await installEvt.userChoice; setInstallEvt(null); }}>
-            📲 تثبيت التطبيق
+            <Icon name="smartphone" size={18} /> تثبيت التطبيق
           </button>
         )}
       </aside>
@@ -132,7 +133,7 @@ export default function App() {
               {LANGS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
             </select>
             <button className="btn ghost small" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>
-              {theme === 'light' ? '🌙' : '☀️'}
+              <Icon name={theme === 'light' ? 'moon' : 'sun'} size={18} />
             </button>
             {student
               ? <button className="btn secondary small" onClick={async () => {
@@ -143,7 +144,7 @@ export default function App() {
           </div>
         </div>
 
-        {notice && <div className="success">{notice}<button className="btn ghost small" style={{ float: 'inline-end' }} onClick={() => setNotice('')}>✕</button></div>}
+        {notice && <div className="success">{notice}<button className="btn ghost small" style={{ float: 'inline-end' }} onClick={() => setNotice('')} aria-label="إغلاق"><Icon name="x" size={16} /></button></div>}
 
         {page === 'home' && (
           <Home lang={lang} db={db} student={student} modules={modules} go={go} openModule={openModule} installEvt={installEvt} setInstallEvt={setInstallEvt} />
@@ -182,7 +183,7 @@ export default function App() {
       <nav className="bottomnav">
         {nav.map(([id, ico]) => (
           <button key={id} className={page === id ? 'active' : ''} onClick={() => go(id)}>
-            <span className="ico">{ico}</span>{t(lang, id)}
+            <span className="ico"><Icon name={ico} size={22} /></span>{t(lang, id)}
           </button>
         ))}
       </nav>
@@ -200,7 +201,7 @@ function Home({ lang, db, student, modules, go, openModule, installEvt, setInsta
   return (
     <>
       <section className="hero">
-        <h1>SEGC 📖↗️</h1>
+        <h1 className="hero-title">SEGC <Icon name="book-open" size={30} /><Icon name="trending-up" size={30} className="hero-arrow" /></h1>
         <p>{t(lang, 'tagline')}. مقاييس ومحاضرات وملخصات وامتحانات وبنك أسئلة QCM ومساعد ذكاء اصطناعي في مكان واحد — مجاناً للطلبة، دون تسجيل دخول إلى أي منصة أخرى.</p>
         <div className="row" style={{ marginTop: 14 }}>
           <button className="btn secondary" onClick={() => go('modules')}>تصفح المقاييس</button>
@@ -208,7 +209,7 @@ function Home({ lang, db, student, modules, go, openModule, installEvt, setInsta
           {installEvt && (
             <button className="btn ghost" style={{ color: '#fff', borderColor: '#fff' }}
               onClick={async () => { installEvt.prompt(); await installEvt.userChoice; setInstallEvt(null); }}>
-              📲 تثبيت على الهاتف
+              <Icon name="smartphone" size={18} /> تثبيت على الهاتف
             </button>
           )}
         </div>
@@ -245,7 +246,7 @@ function Departments({ modules, go }) {
       <div className="grid">
         {DEPARTMENTS.map((d) => (
           <div className="card" key={d.id}>
-            <h3>{d.icon} قسم {d.name}</h3>
+            <h3 className="icon-title"><span className="icon-badge"><Icon name={d.icon} size={20} /></span> قسم {d.name}</h3>
             <p className="muted">{modules.filter((m) => m.deptId === d.id).length} مقياساً في الكتالوج</p>
             <div>{d.specialties.map((s) => <span className="chip" key={s}>{s}</span>)}</div>
             <button className="btn small" style={{ marginTop: 10 }} onClick={() => go('modules')}>عرض المقاييس</button>
@@ -285,7 +286,7 @@ function Modules({ lang, modules, universities, specialtiesOf, student, openModu
           {LEVELS.map((l) => <option key={l.id} value={l.id}>{l.id} — {l.name}</option>)}
         </select>
         <select value={deptId} onChange={(e) => { setDeptId(e.target.value); setSpecialty(''); }} aria-label="القسم">
-          {DEPARTMENTS.map((d) => <option key={d.id} value={d.id}>{d.icon} {d.name}</option>)}
+          {DEPARTMENTS.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
         </select>
         <select value={specialty} onChange={(e) => setSpecialty(e.target.value)} aria-label="التخصص">
           <option value="">كل التخصصات</option>
@@ -424,7 +425,7 @@ function ModuleDetail({ mod, db, update, student, questionsOf, go, setTestModule
   };
   return (
     <>
-      <button className="btn ghost small" onClick={() => go('modules')}>← عودة إلى المقاييس</button>
+      <button className="btn ghost small" onClick={() => go('modules')}><Icon name="chevron-right" size={16} /> عودة إلى المقاييس</button>
       <h1>{mod.name}</h1>
       <div>
         <span className="chip">{mod.level} — {levelName(mod.level)}</span>
@@ -531,7 +532,7 @@ function ModuleDetail({ mod, db, update, student, questionsOf, go, setTestModule
       {tab === 'books' && (
         <div className="grid">
           {books.map((b) => (
-            <div className="card" key={b.id}><h3>📖 {b.title}</h3><p className="muted">{b.author}<br />{b.description}</p>
+            <div className="card" key={b.id}><h3 className="icon-title"><span className="icon-badge"><Icon name="book-open" size={19} /></span> {b.title}</h3><p className="muted">{b.author}<br />{b.description}</p>
               {b.link && <a href={b.link} target="_blank" rel="noreferrer">رابط الوصول</a>}</div>
           ))}
         </div>
@@ -656,7 +657,7 @@ function Tests({ db, update, student, modules, questionsOf, presetModule, setNot
         <div className="card">
           <div className="row" style={{ justifyContent: 'space-between' }}>
             <b>السؤال {idx + 1} من {session.length}</b>
-            {timerOn && <span className="chip">⏱️ {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span>}
+            {timerOn && <span className="chip"><Icon name="timer" size={15} /> {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span>}
             <span className="chip amber">{session[idx].difficulty}</span>
           </div>
           <div className="progress"><div style={{ width: `${((idx + 1) / session.length) * 100}%` }} /></div>
@@ -692,7 +693,7 @@ function Tests({ db, update, student, modules, questionsOf, presetModule, setNot
           {session.map((q, i) => (
             <div className="card" key={q.id} style={{ marginBottom: 10 }}>
               <span className={`chip ${answers[q.id] === q.correctIndex ? 'green' : ''}`}>
-                {answers[q.id] === q.correctIndex ? '✅ صحيحة' : '❌ خاطئة'}
+                {answers[q.id] === q.correctIndex ? <><Icon name="check-circle" size={15} /> صحيحة</> : <><Icon name="x-circle" size={15} /> خاطئة</>}
               </span>
               <h3>{i + 1}. {q.text}</h3>
               {q.options.map((o, oi) => (
@@ -739,7 +740,7 @@ function Library({ db, update, student, setNotice }) {
       <div className="tabs">
         {DEPARTMENTS.map((d) => (
           <button key={d.id} className={`tab ${deptId === d.id ? 'active' : ''}`} onClick={() => setDeptId(d.id)}>
-            {d.icon} مكتبة {d.name}
+            <Icon name={d.icon} size={17} /> مكتبة {d.name}
           </button>
         ))}
       </div>
@@ -747,7 +748,7 @@ function Library({ db, update, student, setNotice }) {
       <div className="grid">
         {books.map((b) => (
           <div className="card" key={b.id}>
-            <h3>📖 {b.title}</h3>
+            <h3 className="icon-title"><span className="icon-badge"><Icon name="book-open" size={19} /></span> {b.title}</h3>
             <p className="muted">
               المؤلف: {b.author}{b.year ? ` • ${b.year}` : ''}{b.publisher ? ` • ${b.publisher}` : ''}<br />
               اللغة: {b.language || '—'} • {deptName(b.deptId)}<br />{b.description}
@@ -990,21 +991,21 @@ function Community({ db, update, student, modules, universities, specialtiesOf, 
             <p style={{ lineHeight: 1.9 }}>{p.body}</p>
             <p className="muted">{new Date(p.createdAt).toLocaleString('ar-DZ')}</p>
             <div className="row">
-              <button className="btn secondary small" onClick={() => toggleLike(p.id)}>❤️ إعجاب ({likes})</button>
+              <button className="btn secondary small" onClick={() => toggleLike(p.id)}><Icon name="heart" size={16} /> إعجاب ({likes})</button>
               <button className="btn ghost small" onClick={() => update((d) => {
                 if (!d.saves.some((s) => s.studentId === (student?.id || 'guest') && s.itemId === p.id)) {
                   d.saves.push({ id: uid(), studentId: student?.id || 'guest', itemType: 'post', itemId: p.id, title: p.title });
                 }
-              })}>🔖 حفظ</button>
+              })}><Icon name="bookmark" size={16} /> حفظ</button>
               <button className="btn ghost small" onClick={() => {
                 const url = window.location.href;
                 if (navigator.share) navigator.share({ title: p.title, text: p.body, url }).catch(() => {});
                 else { navigator.clipboard?.writeText(`${p.title}\n${p.body}\n${url}`); setNotice('نُسخ المنشور للمشاركة.'); }
-              }}>مشاركة</button>
+              }}><Icon name="share" size={16} /> مشاركة</button>
               <button className="btn ghost small" onClick={() => {
                 update((d) => { d.reports.push({ id: uid(), postId: p.id, title: p.title, by: student?.name || 'زائر', createdAt: new Date().toISOString(), status: 'جديد' }); });
                 setNotice('أُرسل البلاغ إلى الإدارة للمراجعة.');
-              }}>🚩 إبلاغ</button>
+              }}><Icon name="flag" size={16} /> إبلاغ</button>
             </div>
             <div style={{ marginTop: 10 }}>
               {comments.map((c) => <p key={c.id} className="muted"><b>{c.author}:</b> {c.body}</p>)}
@@ -1205,10 +1206,10 @@ function Account({ db, update, student, universities, specialtiesOf, setNotice, 
         {supabaseMode ? (
           <button className="btn ghost" style={{ width: '100%' }} onClick={async () => {
             try { await supabaseGoogleLogin(); } catch (e) { setErr(e.message); }
-          }}>🔐 المتابعة بواسطة Google</button>
+          }}><Icon name="lock" size={17} /> المتابعة بواسطة Google</button>
         ) : (
           <>
-            <button className="btn ghost" style={{ width: '100%' }} disabled>🔐 المتابعة بواسطة Google</button>
+            <button className="btn ghost" style={{ width: '100%' }} disabled><Icon name="lock" size={17} /> المتابعة بواسطة Google</button>
             <p className="muted">تسجيل الدخول بواسطة Google يتفعّل بعد ربط Supabase وتفعيل Google OAuth (الخطوات في README). لن نضع زراً شكلياً لا يعمل.</p>
           </>
         )}
@@ -1493,7 +1494,7 @@ function Admin({ db, update, student, modules, universities, specialtiesOf, ques
             <h3>البلاغات ({db.reports.length})</h3>
             {db.reports.map((r) => (
               <div className="row" key={r.id} style={{ justifyContent: 'space-between' }}>
-                <span>🚩 {r.title} — بلّغ عنه {r.by} ({r.status})</span>
+                <span className="icon-title"><Icon name="flag" size={16} /> {r.title} — بلّغ عنه {r.by} ({r.status})</span>
                 <span className="row">
                   <button className="btn secondary small" onClick={() => update((d) => {
                     const x = d.reports.find((y) => y.id === r.id); x.status = 'تمت المراجعة';

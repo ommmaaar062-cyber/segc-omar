@@ -16,6 +16,13 @@ import { Icon, IconTile } from './icons.jsx';
 const CATALOG = buildCatalog();
 const deptName = (id) => DEPARTMENTS.find((d) => d.id === id)?.name || id;
 const levelName = (id) => LEVELS.find((l) => l.id === id)?.name || id;
+const DEPT_TONE = { econ: 'green', comm: 'sky', acct: 'gold', mgmt: 'violet' };
+const DEPT_DESC = {
+  econ: 'الاقتصاد الجزئي والكلي، النقود والبنوك، والسياسات الاقتصادية',
+  comm: 'التسويق، التجارة الدولية، والتجارة الإلكترونية',
+  acct: 'المحاسبة المالية، التدقيق، الجباية، ومالية المؤسسة',
+  mgmt: 'إدارة الأعمال، الموارد البشرية، وريادة الأعمال',
+};
 
 export default function App() {
   const [db, setDb] = useState(loadDb);
@@ -23,6 +30,9 @@ export default function App() {
   const [lang, setLang] = useState(localStorage.getItem('segc_lang') || 'ar');
   const [theme, setTheme] = useState(localStorage.getItem('segc_theme') || 'light');
   const [selModule, setSelModule] = useState(null);
+  const [selDept, setSelDept] = useState(null);
+  const [selSpec, setSelSpec] = useState(null);
+  const [modulesPreset, setModulesPreset] = useState(null);
   const [testModule, setTestModule] = useState(null);
   const [installEvt, setInstallEvt] = useState(null);
   const [notice, setNotice] = useState('');
@@ -97,6 +107,10 @@ export default function App() {
   ];
   const go = (p) => { setPage(p); window.scrollTo(0, 0); };
   const openModule = (mod) => { setSelModule(mod); go('module'); };
+  const openDept = (deptId) => { setSelDept(deptId); setSelSpec(null); go('department'); };
+  const openSpecialty = (deptId, name, level) => { setSelDept(deptId); setSelSpec({ name, level }); go('specialty'); };
+  const openModulesPreset = (preset) => { setModulesPreset({ ...preset, key: Date.now() }); go('modules'); };
+  const navActive = (id) => page === id || (id === 'departments' && (page === 'department' || page === 'specialty'));
 
   return (
     <div className="layout">
@@ -107,7 +121,7 @@ export default function App() {
         </div>
         <p className="muted" style={{ fontSize: 12.5 }}>{supabaseMode ? t(lang, 'cloudMode') : t(lang, 'localMode')}</p>
         {nav.map(([id, ico, tone]) => (
-          <button key={id} className={`navbtn ${page === id ? 'active' : ''}`} onClick={() => go(id)}>
+          <button key={id} className={`navbtn ${navActive(id) ? 'active' : ''}`} onClick={() => { if (id === 'modules') setModulesPreset(null); go(id); }}>
             <IconTile name={ico} tone={tone} size={36} />{t(lang, id)}
           </button>
         ))}
@@ -148,11 +162,21 @@ export default function App() {
         {notice && <div className="success">{notice}<button className="btn ghost small" style={{ float: 'inline-end' }} onClick={() => setNotice('')} aria-label="إغلاق"><Icon name="x" size={16} /></button></div>}
 
         {page === 'home' && (
-          <Home lang={lang} db={db} student={student} modules={modules} go={go} openModule={openModule} installEvt={installEvt} setInstallEvt={setInstallEvt} />
+          <Home lang={lang} db={db} student={student} modules={modules} go={go} openModule={openModule}
+            openDept={openDept} specialtiesOf={specialtiesOf} installEvt={installEvt} setInstallEvt={setInstallEvt} />
         )}
-        {page === 'departments' && <Departments modules={modules} go={go} />}
+        {page === 'departments' && <Departments modules={modules} openDept={openDept} specialtiesOf={specialtiesOf} />}
+        {page === 'department' && selDept && (
+          <DepartmentPage deptId={selDept} modules={modules} specialtiesOf={specialtiesOf}
+            openDept={openDept} openSpecialty={openSpecialty} go={go} />
+        )}
+        {page === 'specialty' && selDept && selSpec && (
+          <SpecialtyPage deptId={selDept} spec={selSpec} modules={modules} questionsOf={questionsOf}
+            openModule={openModule} openDept={openDept} openModulesPreset={openModulesPreset} go={go} />
+        )}
         {page === 'modules' && (
-          <Modules lang={lang} modules={modules} universities={universities} specialtiesOf={specialtiesOf}
+          <Modules key={modulesPreset?.key || 'default'} preset={modulesPreset} lang={lang} modules={modules}
+            universities={universities} specialtiesOf={specialtiesOf}
             student={student} openModule={openModule} questionsOf={questionsOf} />
         )}
         {page === 'module' && selModule && (
@@ -183,7 +207,7 @@ export default function App() {
 
       <nav className="bottomnav">
         {nav.map(([id, ico, tone]) => (
-          <button key={id} className={page === id ? 'active' : ''} onClick={() => go(id)}>
+          <button key={id} className={navActive(id) ? 'active' : ''} onClick={() => { if (id === 'modules') setModulesPreset(null); go(id); }}>
             <IconTile name={ico} tone={tone} size={34} />{t(lang, id)}
           </button>
         ))}
@@ -192,7 +216,7 @@ export default function App() {
   );
 }
 
-function Home({ lang, db, student, modules, go, openModule, installEvt, setInstallEvt }) {
+function Home({ lang, db, student, modules, go, openModule, openDept, specialtiesOf, installEvt, setInstallEvt }) {
   const myAttempts = student ? db.attempts.filter((a) => a.studentId === student.id) : [];
   const avg = myAttempts.length ? (myAttempts.reduce((a, x) => a + x.score20, 0) / myAttempts.length).toFixed(2) : '—';
   const myModules = student
@@ -218,6 +242,11 @@ function Home({ lang, db, student, modules, go, openModule, installEvt, setInsta
           )}
         </div>
       </section>
+      <div className="section-head">
+        <h2>اختر قسمك</h2>
+        <span className="muted">اسحب أفقياً ثم ادخل إلى تخصصك</span>
+      </div>
+      <DeptRow modules={modules} specialtiesOf={specialtiesOf} openDept={openDept} />
       <div className="grid" style={{ marginBottom: 16 }}>
         <div className="card stat"><IconTile name="books" tone="blue" size={44} /><b>{modules.length}</b>مقياساً</div>
         <div className="card stat"><IconTile name="clipboard-check" tone="green" size={44} /><b>{modules.length * 50}+</b>سؤال QCM</div>
@@ -243,20 +272,49 @@ function Home({ lang, db, student, modules, go, openModule, installEvt, setInsta
   );
 }
 
-function Departments({ modules, go }) {
+function DeptRow({ modules, specialtiesOf, openDept }) {
+  return (
+    <>
+      <div className="dept-row" role="list" aria-label="الأقسام">
+        {DEPARTMENTS.map((d) => (
+          <button type="button" role="listitem" key={d.id} className="dept-card" onClick={() => openDept(d.id)}>
+            <IconTile name={d.icon} tone={DEPT_TONE[d.id] || 'blue'} size={56} />
+            <b>قسم {d.name}</b>
+            <span className="muted">{DEPT_DESC[d.id]}</span>
+            <span className="dept-meta">
+              <span className="chip">{specialtiesOf(d.id).length} تخصصاً ومساراً</span>
+              <span className="chip amber">{modules.filter((m) => m.deptId === d.id).length} مقياساً</span>
+            </span>
+            <span className="dept-enter">ادخل <Icon name="chevron-left" size={18} /></span>
+          </button>
+        ))}
+      </div>
+      <div className="scroll-dots" aria-hidden="true">{DEPARTMENTS.map((d) => <span key={d.id} />)}</div>
+    </>
+  );
+}
+
+function Breadcrumb({ items }) {
+  return (
+    <nav className="breadcrumb" aria-label="مسار التنقل">
+      {items.map((it, i) => (
+        <span key={i} className="crumb-wrap">
+          {i > 0 && <Icon name="chevron-left" size={15} className="crumb-sep" />}
+          {it.onClick
+            ? <button type="button" className="crumb" onClick={it.onClick}>{it.label}</button>
+            : <span className="crumb current" aria-current="page">{it.label}</span>}
+        </span>
+      ))}
+    </nav>
+  );
+}
+
+function Departments({ modules, openDept, specialtiesOf }) {
   return (
     <>
       <h1>الأقسام والتخصصات</h1>
-      <div className="grid">
-        {DEPARTMENTS.map((d) => (
-          <div className="card" key={d.id}>
-            <h3 className="icon-title"><IconTile name={d.icon} tone={{ econ: 'green', comm: 'sky', acct: 'gold', mgmt: 'violet' }[d.id] || 'blue'} size={44} /> قسم {d.name}</h3>
-            <p className="muted">{modules.filter((m) => m.deptId === d.id).length} مقياساً في الكتالوج</p>
-            <div>{d.specialties.map((s) => <span className="chip" key={s}>{s}</span>)}</div>
-            <button className="btn small" style={{ marginTop: 10 }} onClick={() => go('modules')}>عرض المقاييس</button>
-          </div>
-        ))}
-      </div>
+      <p className="muted">اختر قسماً من الصف الأفقي، ثم ادخل إلى تخصصك ومقاييسه.</p>
+      <DeptRow modules={modules} specialtiesOf={specialtiesOf} openDept={openDept} />
       <h2>المستويات والسداسيات</h2>
       <div className="grid">
         {LEVELS.map((l) => (
@@ -267,11 +325,113 @@ function Departments({ modules, go }) {
   );
 }
 
-function Modules({ lang, modules, universities, specialtiesOf, student, openModule, questionsOf }) {
+function DepartmentPage({ deptId, modules, specialtiesOf, openDept, openSpecialty, go }) {
+  const dept = DEPARTMENTS.find((d) => d.id === deptId);
+  if (!dept) return null;
+  const groups = LEVELS.map((l) => {
+    const names = [...new Set(modules
+      .filter((m) => m.deptId === deptId && m.level === l.id)
+      .map((m) => m.specialty))];
+    // Keep catalog order: جذع مشترك / مسار first, then specialties as listed
+    const order = specialtiesOf(deptId);
+    names.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    return { level: l, names };
+  }).filter((g) => g.names.length);
+  return (
+    <>
+      <Breadcrumb items={[
+        { label: 'الرئيسية', onClick: () => go('home') },
+        { label: `قسم ${dept.name}` },
+      ]} />
+      <div className="dept-chips" role="tablist" aria-label="تبديل القسم">
+        {DEPARTMENTS.map((d) => (
+          <button type="button" role="tab" aria-selected={d.id === deptId} key={d.id}
+            className={`dept-chip ${d.id === deptId ? 'active' : ''}`} onClick={() => openDept(d.id)}>
+            <IconTile name={d.icon} tone={DEPT_TONE[d.id] || 'blue'} size={30} />{d.name}
+          </button>
+        ))}
+      </div>
+      <h1 className="icon-title">
+        <IconTile name={dept.icon} tone={DEPT_TONE[dept.id] || 'blue'} size={52} />
+        قسم {dept.name}
+      </h1>
+      <p className="muted">{DEPT_DESC[dept.id]} • اختر تخصصك حسب المستوى للدخول إلى مقاييسه.</p>
+      {groups.map(({ level, names }) => (
+        <section key={level.id}>
+          <div className="section-head">
+            <h2>{level.id} — {level.name}</h2>
+            <span className="muted">{names.length} تخصصاً ومساراً</span>
+          </div>
+          <div className="spec-row">
+            {names.map((name) => {
+              const count = modules.filter((m) => m.deptId === deptId && m.level === level.id && m.specialty === name).length;
+              return (
+                <button type="button" key={name} className="spec-card" onClick={() => openSpecialty(deptId, name, level.id)}>
+                  <IconTile name={dept.icon} tone={DEPT_TONE[dept.id] || 'blue'} size={46} />
+                  <b>{name}</b>
+                  <span className="dept-meta">
+                    <span className="chip">{level.id}</span>
+                    <span className="chip amber">{count} مقياساً</span>
+                  </span>
+                  <span className="dept-enter">ادخل إلى التخصص <Icon name="chevron-left" size={18} /></span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+    </>
+  );
+}
+
+function SpecialtyPage({ deptId, spec, modules, questionsOf, openModule, openDept, openModulesPreset, go }) {
+  const dept = DEPARTMENTS.find((d) => d.id === deptId);
+  const [semester, setSemester] = useState('');
+  const all = modules.filter((m) => m.deptId === deptId && m.level === spec.level && m.specialty === spec.name);
+  const semesters = [...new Set(all.map((m) => m.semester))];
+  const list = semester ? all.filter((m) => m.semester === semester) : all;
+  if (!dept) return null;
+  return (
+    <>
+      <Breadcrumb items={[
+        { label: 'الرئيسية', onClick: () => go('home') },
+        { label: `قسم ${dept.name}`, onClick: () => openDept(deptId) },
+        { label: spec.name },
+      ]} />
+      <h1 className="icon-title">
+        <IconTile name={dept.icon} tone={DEPT_TONE[dept.id] || 'blue'} size={52} />
+        {spec.name}
+      </h1>
+      <p className="muted">{spec.level} — {levelName(spec.level)} • قسم {dept.name} • {all.length} مقياساً. اختر مقياساً لفتح محاضراته وبنك أسئلته واختباراته.</p>
+      <div className="tabs">
+        <button type="button" className={`tab ${!semester ? 'active' : ''}`} onClick={() => setSemester('')}>كل السداسيات</button>
+        {semesters.map((sem) => (
+          <button type="button" key={sem} className={`tab ${semester === sem ? 'active' : ''}`} onClick={() => setSemester(sem)}>{sem}</button>
+        ))}
+        <button type="button" className="tab" onClick={() => openModulesPreset({ deptId, specialty: spec.name, level: spec.level })}>
+          <Icon name="search" size={16} /> تصفية متقدمة في المقاييس
+        </button>
+      </div>
+      <div className="grid">
+        {list.map((m) => (
+          <div className="card" key={m.id}>
+            <span className="chip">{m.level}</span><span className="chip">{m.semester}</span><span className="chip amber">{m.type}</span>
+            <h3>{m.name}</h3>
+            <p className="muted">{deptName(m.deptId)} • {m.specialty}<br />بنك الأسئلة: {questionsOf(m).length} سؤالاً على الأقل</p>
+            <button className="btn small" onClick={() => openModule(m)}>فتح المقياس</button>
+          </div>
+        ))}
+      </div>
+      {!list.length && <div className="notice">لا توجد مقاييس في هذا السداسي بعد. جرّب سداسياً آخر أو أضفها من لوحة الإدارة.</div>}
+    </>
+  );
+}
+
+function Modules({ preset, lang, modules, universities, specialtiesOf, student, openModule, questionsOf }) {
   const [uni, setUni] = useState(student?.university || universities[0]);
-  const [level, setLevel] = useState(student?.level || '1L');
-  const [deptId, setDeptId] = useState(student?.deptId || 'econ');
-  const [specialty, setSpecialty] = useState('');
+  const [level, setLevel] = useState(preset?.level || student?.level || '1L');
+  const [deptId, setDeptId] = useState(preset?.deptId || student?.deptId || 'econ');
+  const [specialty, setSpecialty] = useState(preset?.specialty || '');
   const [semester, setSemester] = useState('');
   const [q, setQ] = useState('');
   const list = modules.filter((m) =>

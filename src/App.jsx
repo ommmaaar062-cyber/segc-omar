@@ -487,10 +487,21 @@ export default function App() {
           <Admin db={db} update={update} student={student} modules={modules} universities={universities}
             specialtiesOf={specialtiesOf} questionsOf={questionsOf} setNotice={setNotice} />
         )}
+        <footer className="app-footer">
+          <span>SEGC v1.5.1 — المنصة الجامعية الرقمية، من مجموعة VISION &amp; ELITE DZ</span>
+          <span className="app-footer-links">
+            <button type="button" className="btn ghost small" onClick={() => go('about')}>
+              <Icon name="info" size={15} /> {t(lang, 'about')}
+            </button>
+            <button type="button" className="btn ghost small" onClick={() => go('suggestions')}>
+              <Icon name="lightbulb" size={15} /> صندوق الاقتراحات
+            </button>
+          </span>
+        </footer>
       </main>
 
       <nav className="bottomnav">
-        {nav.filter(([id]) => !['summaries', 'dhikr', 'calculator', 'progress', 'focus', 'thesis', 'scan', 'accessibility', 'shared', 'notifications', 'planner', 'leaderboard', 'favorites', 'mockExam', 'sevenDay', 'challenge', 'progressMap', 'rewards', 'suggestions', 'about'].includes(id)).map(([id, ico, tone]) => (
+        {nav.filter(([id]) => !['summaries', 'dhikr', 'calculator', 'progress', 'focus', 'thesis', 'scan', 'accessibility', 'shared', 'notifications', 'planner', 'leaderboard', 'favorites', 'mockExam', 'sevenDay', 'challenge', 'progressMap', 'rewards', 'suggestions'].includes(id)).map(([id, ico, tone]) => (
           <button key={id} className={navActive(id) ? 'active' : ''} onClick={() => { if (id === 'modules') setModulesPreset(null); go(id); }}>
             <IconTile name={ico} tone={tone} size={34} />{t(lang, id)}
           </button>
@@ -786,6 +797,11 @@ function Home({ lang, db, student, modules, go, openModule, openDept, specialtie
         <button type="button" className="card feature-tile" onClick={() => go('suggestions')}>
           <IconTile name="lightbulb" tone="gold" size={56} />
           <span><b>صندوق اقتراحات الطلبة</b><small>اقترح ميزة جديدة وصوّت على اقتراحات زملائك</small></span>
+          <Icon name="chevron-left" size={22} />
+        </button>
+        <button type="button" className="card feature-tile" onClick={() => go('about')}>
+          <IconTile name="info" tone="sky" size={56} />
+          <span><b>من نحن</b><small>قصة SEGC ومميزاتها، ومشاركة التطبيق مع زملائك الطلبة</small></span>
           <Icon name="chevron-left" size={22} />
         </button>
       </div>

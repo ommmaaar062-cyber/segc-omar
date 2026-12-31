@@ -799,7 +799,7 @@ export function AboutPage({ modules, go, setNotice }) {
         </p>
       </div>
       <p className="muted" style={{ textAlign: 'center', marginTop: 16 }}>
-        SEGC v1.5.0 — من مجموعة VISION &amp; ELITE DZ
+        SEGC v1.5.1 — من مجموعة VISION &amp; ELITE DZ
       </p>
     </>
   );

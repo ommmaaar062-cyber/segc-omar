@@ -1,8 +1,24 @@
-const CACHE = 'segc-v13';
+const CACHE = 'segc-v14';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting()));
+  // Precache bypassing the HTTP cache (GitHub Pages serves max-age=600):
+  // otherwise a fresh SW can precache the previous release's index.html
+  // and returning visitors stay stuck on the old version.
+  e.waitUntil(
+    caches.open(CACHE)
+      .then((c) => Promise.all(CORE.map((u) =>
+        fetch(new Request(u, { cache: 'reload' }))
+          .then((res) => { if (res.ok) return c.put(u, res); return undefined; })
+          .catch(() => undefined)
+      )))
+      .then(() => self.skipWaiting())
+  );
+});
+
+// Page can ask a waiting worker to take over immediately.
+self.addEventListener('message', (e) => {
+  if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('activate', (e) => {
@@ -65,22 +81,51 @@ self.addEventListener('periodicsync', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
-  // Network-first for pages/API-like requests, cache-first for static assets.
+  // Navigations: network-first with no-store so a returning visitor always
+  // gets the newest index.html (never the HTTP-cached previous release).
+  // Offline falls back to the precached shell.
   if (e.request.mode === 'navigate') {
-    e.respondWith(fetch(e.request).then((res) => {
-      const copy = res.clone();
-      caches.open(CACHE).then((c) => c.put('./index.html', copy));
-      return res;
-    }).catch(() => caches.match('./index.html')));
+    e.respondWith(
+      fetch(e.request.url, { cache: 'no-store', credentials: 'same-origin' })
+        .then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put('./index.html', copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match('./index.html', { ignoreSearch: true }))
+    );
     return;
   }
+  // Hashed build assets are immutable: cache-first. A 404 here means the
+  // page is from an older release; the page reloads itself on chunk errors.
+  if (url.pathname.includes('/assets/')) {
+    e.respondWith(
+      caches.match(e.request).then((hit) => hit || fetch(e.request).then((res) => {
+        if (res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(e.request, copy));
+        }
+        return res;
+      }))
+    );
+    return;
+  }
+  // Everything else same-origin (manifest, icons): stale-while-revalidate,
+  // revalidating past the HTTP cache so updates land on the next load.
   e.respondWith(
-    caches.match(e.request).then((hit) => hit || fetch(e.request).then((res) => {
-      if (res.ok) {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(e.request, copy));
-      }
-      return res;
-    }))
+    caches.match(e.request).then((hit) => {
+      const network = fetch(new Request(e.request, { cache: 'reload' }))
+        .then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put(e.request, copy));
+          }
+          return res;
+        })
+        .catch(() => hit);
+      return hit || network;
+    })
   );
 });

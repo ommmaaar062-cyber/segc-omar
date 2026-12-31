@@ -18,19 +18,46 @@
     <script type="module" src="/src/main.jsx"></script>
     <script>
       if ('serviceWorker' in navigator) {
-        var segcReloaded = false;
+        // Reload once when a NEW worker takes over (not on first install).
+        // The guard is time-based, not once-per-session: a later deploy in
+        // the same tab session must still reload, while a reload loop is
+        // prevented by the 15s window.
+        var segcHadController = !!navigator.serviceWorker.controller;
         navigator.serviceWorker.addEventListener('controllerchange', function () {
-          if (segcReloaded) return;
+          if (!segcHadController) { segcHadController = true; return; }
           try {
-            if (sessionStorage.getItem('segc-sw-reloaded')) return;
-            sessionStorage.setItem('segc-sw-reloaded', '1');
+            var last = Number(sessionStorage.getItem('segc-sw-reloaded-at') || 0);
+            if (Date.now() - last < 15000) return;
+            sessionStorage.setItem('segc-sw-reloaded-at', String(Date.now()));
           } catch (e) {}
-          segcReloaded = true;
           window.location.reload();
         });
         window.addEventListener('load', function () {
-          navigator.serviceWorker.register('%BASE_URL%sw.js')
-            .then(function (reg) { return reg.update(); })
+          // updateViaCache 'none': never serve sw.js itself from HTTP cache,
+          // so a new release is detected on the very next visit.
+          navigator.serviceWorker.register('%BASE_URL%sw.js', { updateViaCache: 'none' })
+            .then(function (reg) {
+              var check = function () { reg.update().catch(function () {}); };
+              var promote = function (w) {
+                if (w) w.postMessage({ type: 'SKIP_WAITING' });
+              };
+              promote(reg.waiting);
+              reg.addEventListener('updatefound', function () {
+                var w = reg.installing;
+                if (!w) return;
+                w.addEventListener('statechange', function () {
+                  if (w.state === 'installed' && navigator.serviceWorker.controller) promote(w);
+                });
+              });
+              check();
+              // Long-lived / installed-PWA sessions: re-check for a new
+              // release when the app regains focus and every 30 minutes.
+              document.addEventListener('visibilitychange', function () {
+                if (document.visibilityState === 'visible') check();
+              });
+              window.addEventListener('focus', check);
+              setInterval(check, 30 * 60 * 1000);
+            })
             .catch(function () {});
         });
       }

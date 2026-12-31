@@ -4,7 +4,7 @@
 // jsPDF. Direct jsPDF text with built-in fonts breaks Arabic (disconnected,
 // reversed), so canvas rendering is the verified-correct method here.
 import {
-  moduleLaws, moduleExternalLinks, lawPolycopieLinks,
+  moduleLaws, moduleExternalLinks, lawPolycopieLinks, moduleSeriesLinks, moduleExamLinks,
   CURRICULUM_SOURCES, UNIVERSITY_FILE_LINKS, LECTURES_NOTE,
 } from './lectures-core.js';
 
@@ -56,6 +56,10 @@ export function buildPdfBlocks(mod, kind = 'module', lawsOverride = null) {
     ...lawsBlocks(mod, lawsOverride),
     { type: 'h1', text: 'محاضرات ومطبوعات خارجية — روابط مباشرة' },
     ...moduleExternalLinks(mod).map((l) => ({ type: 'bullet', text: `${l.label} — ${l.url}` })),
+    { type: 'h1', text: 'سلاسل وحلولها PDF — روابط الجامعات' },
+    ...moduleSeriesLinks(mod).map((l) => ({ type: 'bullet', text: `${l.label} — ${l.url}` })),
+    { type: 'h1', text: 'امتحانات PDF من الجامعات' },
+    ...moduleExamLinks(mod).map((l) => ({ type: 'bullet', text: `${l.label} — ${l.url}` })),
     ...sourcesBlocks(),
   ];
 }

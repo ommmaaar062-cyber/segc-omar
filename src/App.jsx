@@ -39,6 +39,8 @@ const SuggestionsPage = lazy(() => import('./bundle.jsx').then((m) => ({ default
 const AboutPage = lazy(() => import('./bundle.jsx').then((m) => ({ default: m.AboutPage })));
 const ExternalTab = lazy(() => import('./lectures.jsx').then((m) => ({ default: m.ExternalTab })));
 const LawsTab = lazy(() => import('./lectures.jsx').then((m) => ({ default: m.LawsTab })));
+const SeriesTab = lazy(() => import('./lectures.jsx').then((m) => ({ default: m.SeriesTab })));
+const ExamsPdfTab = lazy(() => import('./lectures.jsx').then((m) => ({ default: m.ExamsPdfTab })));
 import { LANGS, t } from './i18n.js';
 import * as AI from './ai.js';
 import { Icon, IconTile } from './icons.jsx';
@@ -498,7 +500,7 @@ export default function App() {
             specialtiesOf={specialtiesOf} questionsOf={questionsOf} setNotice={setNotice} />
         )}
         <footer className="app-footer">
-          <span>SEGC v2.7.0 — المنصة الجامعية الرقمية، من مجموعة VISION &amp; ELITE DZ</span>
+          <span>SEGC v2.8.0 — المنصة الجامعية الرقمية، من مجموعة VISION &amp; ELITE DZ</span>
           <span className="app-footer-links">
             <button type="button" className="btn ghost small" onClick={() => go('about')}>
               <Icon name="info" size={15} /> {t(lang, 'about')}
@@ -1300,7 +1302,7 @@ function ModuleDetail({ mod, db, update, student, questionsOf, go, setTestModule
   const files = db.files.filter((f) => f.moduleId === mod.id);
   const books = [...BOOKS_SEED, ...db.books].filter((b) => b.deptId === mod.deptId);
   const tabs = [
-    ['overview', 'نظرة عامة'], ['lessons', 'محاضرات ومطبوعات خارجية'], ['laws', 'ملخص القوانين'], ['summary', 'الملخصات'], ['files', 'ملفات PDF'],
+    ['overview', 'نظرة عامة'], ['lessons', 'محاضرات ومطبوعات خارجية'], ['series', 'سلاسل وحلولها PDF'], ['examspdf', 'امتحانات PDF من الجامعات'], ['laws', 'ملخص القوانين'], ['summary', 'الملخصات'], ['files', 'ملفات PDF'],
     ['questions', 'بنك الأسئلة'], ['exercises', 'التمارين والحلول'], ['exams', 'الامتحانات السابقة'],
     ['books', 'الكتب والمراجع'], ['ai', 'مساعد الذكاء الاصطناعي'],
   ];
@@ -1358,6 +1360,12 @@ function ModuleDetail({ mod, db, update, student, questionsOf, go, setTestModule
             </div>
           ))}
         </Suspense>
+      )}
+      {tab === 'series' && (
+        <Suspense fallback={<p className="muted">جارٍ تحميل السلاسل…</p>}><SeriesTab mod={mod} setNotice={setNotice} /></Suspense>
+      )}
+      {tab === 'examspdf' && (
+        <Suspense fallback={<p className="muted">جارٍ تحميل الامتحانات…</p>}><ExamsPdfTab mod={mod} setNotice={setNotice} /></Suspense>
       )}
       {tab === 'laws' && (
         <Suspense fallback={<p className="muted">جارٍ تحميل ملخص القوانين…</p>}>

@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { buildCatalog } from '../src/catalog.js';
 import {
-  moduleLaws, moduleExternalLinks, lawPolycopieLinks,
+  moduleLaws, moduleExternalLinks, lawPolycopieLinks, moduleSeriesLinks, moduleExamLinks,
   CURRICULUM_SOURCES, LAW_BANKS, parseSymbols,
 } from '../src/lectures-core.js';
 import { applyLawEdits, validateLawPayload, lawKeyOf, symbolKeyOf } from '../src/law-edits.js';
@@ -67,6 +67,14 @@ for (const m of mods) {
   ok(links.some((l) => l.url.includes('youtube.com')), `${m.name} no video link`);
   ok(links.some((l) => decodeURIComponent(l.url).includes('مطبوعة')), `${m.name} no مطبوعة link`);
   if (links.some((l) => l.kind === 'direct')) curated++;
+  const series = moduleSeriesLinks(m);
+  ok(series.length >= 5 && series.every((l) => l.label && /^https?:\/\//.test(l.url)), `${m.name} series links=${series.length}`);
+  ok(series.some((l) => decodeURIComponent(l.url).includes('سلسلة')), `${m.name} no سلسلة link`);
+  ok(series.some((l) => decodeURIComponent(l.url).includes('حلول')), `${m.name} no حلول link`);
+  const exams = moduleExamLinks(m);
+  ok(exams.length >= 5 && exams.every((l) => l.label && /^https?:\/\//.test(l.url)), `${m.name} exam links=${exams.length}`);
+  ok(exams.some((l) => decodeURIComponent(l.url).includes('امتحان')), `${m.name} no امتحان link`);
+  ok(exams.some((l) => decodeURIComponent(l.url).includes('استدراكي')), `${m.name} no rattrapage link`);
   const lawLinks = lawPolycopieLinks(m);
   ok(lawLinks.length >= 4 && lawLinks.every((l) => /^https?:\/\//.test(l.url)), `${m.name} law polycopie links`);
 }
@@ -76,6 +84,7 @@ ok(max === 50 && at50 >= 1000 && avg >= 40, `laws dist max=${max} at50=${at50} a
 const appSrc = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
 ok(!appSrc.includes('المحاضرات (20)') && !appSrc.includes('20 محاضرة'), 'lectures 20 claim remains in App');
 ok(appSrc.includes('محاضرات ومطبوعات خارجية'), 'external tab label missing');
+ok(appSrc.includes('سلاسل وحلولها PDF') && appSrc.includes('امتحانات PDF من الجامعات'), 'series/exams tabs missing');
 
 // Community edit overlay logic
 const micro = mods.find((m) => m.name === 'اقتصاد جزئي 01');

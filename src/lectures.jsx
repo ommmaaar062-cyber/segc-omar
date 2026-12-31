@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { ReadButton } from './tools.jsx';
 import {
-  moduleLaws, moduleExternalLinks, lawPolycopieLinks,
+  moduleLaws, moduleExternalLinks, lawPolycopieLinks, moduleSeriesLinks, moduleExamLinks, SERIES_NOTE, EXAMS_NOTE,
   CURRICULUM_SOURCES, UNIVERSITY_FILE_LINKS, UNIVERSITY_FILES_NOTE, LECTURES_NOTE,
 } from './lectures-core.js';
 import {
@@ -274,4 +274,19 @@ export function LawsTab({ mod, student, setNotice }) {
       <SourcesBlock />
     </>
   );
+}
+
+export function SeriesTab({ mod, setNotice }) {
+  const links = useMemo(() => moduleSeriesLinks(mod), [mod]);
+  return (<>
+    <div className="card"><h3>سلاسل وحلولها PDF — {mod.name}</h3><p className="muted">{SERIES_NOTE}</p>
+    <div className="row" style={{marginTop:10}}><PdfButton mod={mod} kind="module" setNotice={setNotice} label="تحميل روابط المقياس والقوانين PDF" /></div></div>
+    <LinkButtons links={links} /><SourcesBlock /></>);
+}
+export function ExamsPdfTab({ mod, setNotice }) {
+  const links = useMemo(() => moduleExamLinks(mod), [mod]);
+  return (<>
+    <div className="card"><h3>امتحانات PDF من الجامعات — {mod.name}</h3><p className="muted">{EXAMS_NOTE}</p>
+    <div className="row" style={{marginTop:10}}><PdfButton mod={mod} kind="module" setNotice={setNotice} label="تحميل روابط المقياس والقوانين PDF" /></div></div>
+    <LinkButtons links={links} /><SourcesBlock /></>);
 }

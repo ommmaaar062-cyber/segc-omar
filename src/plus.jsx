@@ -423,7 +423,7 @@ export function SearchPage({ modules, shared, summaries, initialQuery, openModul
   return (
     <>
       <PageHead icon="search" tone="sky" title="البحث الشامل"
-        desc="ابحث مرة واحدة في المقاييس والقوانين ورموزها (بنسختها المعدلة من الطلبة)، وملفات ودروس الطلبة، وملخصاتك المنظمة." />
+        desc="ابحث مرة واحدة في المقاييس (فيها سلاسل وحلولها وامتحانات PDF من الجامعات) والقوانين ورموزها، وملفات ودروس الطلبة، وملخصاتك المنظمة." />
       <div className="search-box">
         <Icon name="search" size={20} />
         <input autoFocus value={q} onChange={(e) => setQ(e.target.value)}

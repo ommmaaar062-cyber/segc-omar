@@ -106,3 +106,59 @@ export function lawPolycopieLinks(mod) {
     { label: `مقالات فيها قوانين ${n} — ASJP`, url: google(`site:asjp.cerist.dz ${n} قوانين`), kind: 'asjp' },
   ];
 }
+
+// ---- سلاسل TD وحلولها + امتحانات PDF من الجامعات (v2.8) ----
+// Curated direct PDFs verified live (HTTP 200) on university domains.
+export const SERIES_NOTE = 'سلاسل أعمال موجهة (TD) وحلولها من مواقع الجامعات الجزائرية، وروابط بحث موجهة باسم المقياس لتنزيل سلاسل وحلول PDF. الملفات ملك للجامعات وأساتذتها؛ تحقق من أستاذك فالسلاسل تختلف بين الجامعات والسنوات.';
+export const EXAMS_NOTE = 'مواضيع امتحانات وإجابات نموذجية من مواقع الجامعات الجزائرية، وروابط بحث موجهة باسم المقياس لتنزيل امتحانات PDF مع الحل. الملفات ملك للجامعات وأساتذتها؛ تحقق من برنامج جامعتك وسنة الامتحان.';
+const SERIES_CURATED = [
+  [/اقتصاد جزئي/, [
+    ['حلول تمارين سلسلة توازن المنتج في المنافسة التامة — جامعة الجزائر 3 (PDF)', 'https://portail.univ-alger3.dz/uploads/2024/04/1713976126.pdf'],
+    ['تمارين الاقتصاد الجزئي 1 مع الحلول — جامعة تلمسان (PDF)', 'https://elearn.univ-tlemcen.dz/pluginfile.php/269543/mod_resource/content/1/coursmicro1_paper%20chap01.pdf'],
+    ['تمارين محلولة في الاقتصاد الجزئي 1 — جامعة خميس مليانة (PDF)', 'http://moodle.univ-dbkm.dz/pluginfile.php/52367/mod_resource/content/1/Salhi%20Selma.pdf'],
+  ]],
+  [/محاسبة مالية|محاسبة عامة/, [
+    ['حل سلسلة التمارين رقم 01 في المحاسبة العامة 1 — جامعة بسكرة (PDF)', 'http://archive.univ-biskra.dz/moodle2020/pluginfile.php/301049/mod_resource/content/1/1.pdf'],
+  ]],
+  [/إحصاء/, [
+    ['سلسلة التمارين 01 في الإحصاء الوصفي مع حلولها — جامعة بسكرة (PDF)', 'http://archive.univ-biskra.dz/moodle2021/pluginfile.php/407679/mod_resource/content/1/%D8%A7%D9%84%D8%B3%D9%84%D8%B3%D9%84%D8%A9%2001%20%D9%85%D8%B9%20%D8%AD%D9%84%D9%88%D9%84%D9%87%D8%A7.pdf'],
+  ]],
+];
+const EXAMS_CURATED = [
+  [/رياضيات مالية/, [
+    ['الإجابة النموذجية لامتحان الرياضيات المالية — جامعة أم البواقي (PDF)', 'https://www.univ-oeb.dz/fsecg/wp-content/uploads/2023/05/الاجابة-النموذجية-للرياضيات-مالية-2023.pdf'],
+    ['التصحيح النموذجي لامتحان الرياضيات المالية — المركز الجامعي تيبازة (PDF)', 'https://segc.cu-tipaza.dz/wp-content/uploads/2023/05/التصحيح-النموذجي-لامتحان-الدورة-العادية-في-مقياس-الرياضيات-المالية-13.pdf'],
+  ]],
+  [/تسويق(?!.*رقمي|.*استراتيجي)/, [
+    ['امتحان التسويق مع الإجابة النموذجية — جامعة بسكرة (ملف جامعي)', 'http://archive.univ-biskra.dz/moodle2022/pluginfile.php/544543/mod_resource/content/1/Exam2019%20Marketing.docx'],
+  ]],
+  [/جباية/, [
+    ['امتحان جباية المؤسسة مع التصحيح النموذجي — جامعة أم البواقي (PDF)', 'https://www.univ-oeb.dz/fsecg/wp-content/uploads/2025/01/ثالثة-محاسبة-جباية-المؤسسة-2024-2025.pdf'],
+  ]],
+];
+const curatedFrom = (table, mod) => {
+  const hit = table.find(([re]) => re.test(mod.name));
+  return hit ? hit[1].map(([label, url]) => ({ label, url, kind: 'direct' })) : [];
+};
+export function moduleSeriesLinks(mod) {
+  const n = mod.name;
+  return [
+    ...curatedFrom(SERIES_CURATED, mod),
+    { label: `سلسلة تمارين ${n} PDF من الجامعات`, url: google(`filetype:pdf "سلسلة" تمارين ${n} جامعة الجزائر`), kind: 'pdf' },
+    { label: `حلول سلاسل ${n} PDF`, url: google(`filetype:pdf حلول سلسلة ${n}`), kind: 'pdf' },
+    { label: `سلاسل ${n} في مواقع الجامعات الجزائرية`, url: google(`"${n}" سلسلة تمارين site:dz`), kind: 'uni' },
+    { label: `TD ${n} corrigé — أعمال موجهة مع التصحيح`, url: google(`filetype:pdf TD corrigé ${n} université Algérie`), kind: 'pdf' },
+    { label: `تمارين محلولة في ${n} PDF`, url: google(`filetype:pdf تمارين محلولة ${n} جامعة`), kind: 'pdf' },
+  ];
+}
+export function moduleExamLinks(mod) {
+  const n = mod.name;
+  return [
+    ...curatedFrom(EXAMS_CURATED, mod),
+    { label: `امتحانات ${n} PDF من الجامعات`, url: google(`filetype:pdf امتحان ${n} جامعة الجزائر`), kind: 'pdf' },
+    { label: `موضوع امتحان ${n} مع الحل PDF`, url: google(`filetype:pdf "موضوع امتحان" ${n} الحل`), kind: 'pdf' },
+    { label: `الإجابة النموذجية لامتحان ${n}`, url: google(`filetype:pdf "الإجابة النموذجية" امتحان ${n} site:dz`), kind: 'uni' },
+    { label: `امتحان استدراكي ${n} مع الحل`, url: google(`filetype:pdf امتحان استدراكي ${n} تصحيح`), kind: 'pdf' },
+    { label: `Examen ${n} corrigé — مواضيع بالفرنسية`, url: google(`filetype:pdf examen corrigé ${n} université Algérie`), kind: 'pdf' },
+  ];
+}

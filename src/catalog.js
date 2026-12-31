@@ -326,7 +326,7 @@ export function moduleLessons(mod) {
     return {
       id: `${mod.id}-lecture-${i + 1}`,
       title,
-      summary: `محاضرة منظمة في ${mod.name} مع أهداف وشرح وأمثلة جزائرية ونقاط مفتاحية وأسئلة مراجعة، وملخص قوانين المقياس في آخر المحاضرات.`,
+      summary: `ملخص مقياس ${mod.name} مع المفاهيم الأساسية، وروابط محاضرات ومطبوعات خارجية، وملخص قوانين المقياس برموزه.`,
       concepts: [0,1,2].map(k => concepts[(i*3+k)%concepts.length]).map(([term, def]) => ({ term, def })),
     };
   });

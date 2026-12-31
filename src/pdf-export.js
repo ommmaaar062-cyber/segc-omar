@@ -1,10 +1,11 @@
-// SEGC v2.5 PDF export: real downloadable PDFs for every module.
+// SEGC v2.6 PDF export: real downloadable PDFs for every module.
 // Arabic shaping: text is rendered on <canvas> (native browser shaping/RTL,
 // letters connected and correctly ordered), each A4 page becomes an image in
 // jsPDF. Direct jsPDF text with built-in fonts breaks Arabic (disconnected,
 // reversed), so canvas rendering is the verified-correct method here.
 import {
-  moduleLectures, moduleLaws, CURRICULUM_SOURCES, UNIVERSITY_FILE_LINKS, LECTURES_NOTE,
+  moduleLaws, moduleExternalLinks, lawPolycopieLinks,
+  CURRICULUM_SOURCES, UNIVERSITY_FILE_LINKS, LECTURES_NOTE,
 } from './lectures-core.js';
 
 const sourcesBlocks = () => [
@@ -15,19 +16,9 @@ const sourcesBlocks = () => [
   ...UNIVERSITY_FILE_LINKS.map(([name, url]) => ({ type: 'bullet', text: `${name} — ${url}` })),
 ];
 
-const lectureBlocks = (l) => [
-  { type: 'h1', text: l.title },
-  { type: 'h2', text: 'أهداف المحاضرة' },
-  ...l.objectives.map((o) => ({ type: 'bullet', text: o })),
-  ...l.sections.flatMap((s) => [{ type: 'h2', text: s.heading }, { type: 'p', text: s.body }]),
-  { type: 'h2', text: 'نقاط مفتاحية' },
-  ...l.keyPoints.map((k) => ({ type: 'bullet', text: k })),
-  { type: 'h2', text: 'أسئلة مراجعة' },
-  ...l.reviewQuestions.map((r, i) => ({ type: 'bullet', text: `${i + 1}. ${r}` })),
-];
 
-const lawsBlocks = (mod) => {
-  const laws = moduleLaws(mod);
+const lawsBlocks = (mod, lawsOverride = null) => {
+  const laws = lawsOverride || moduleLaws(mod);
   return [
     { type: 'h1', text: `${laws.title} (${laws.count} قانونًا/قاعدة)` },
     { type: 'p', text: laws.note },
@@ -45,44 +36,34 @@ const lawsBlocks = (mod) => {
   ];
 };
 
-// kind: 'module' (20 lectures + laws + sources) | 'lecture' | 'laws'
-export function buildPdfBlocks(mod, kind = 'module', lecture = null) {
+// kind: 'module' (laws + external links + sources) | 'laws'
+export function buildPdfBlocks(mod, kind = 'module', lawsOverride = null) {
   const meta = `${mod.level} — السداسي ${mod.semester} — ${mod.specialty}`;
-  if (kind === 'lecture' && lecture) {
-    return [
-      { type: 'title', text: lecture.title },
-      { type: 'small', text: `مقياس ${mod.name} — ${meta} — SEGC` },
-      { type: 'p', text: LECTURES_NOTE },
-      ...lectureBlocks(lecture).slice(1),
-      ...sourcesBlocks(),
-    ];
-  }
   if (kind === 'laws') {
     return [
       { type: 'title', text: `ملخص قوانين ${mod.name}` },
       { type: 'small', text: `${meta} — SEGC` },
-      ...lawsBlocks(mod).slice(1),
+      ...lawsBlocks(mod, lawsOverride).slice(1),
+      { type: 'h1', text: 'مطبوعات فيها القوانين' },
+      ...lawPolycopieLinks(mod).map((l) => ({ type: 'bullet', text: `${l.label} — ${l.url}` })),
       ...sourcesBlocks(),
     ];
   }
-  const lectures = moduleLectures(mod);
   return [
-    { type: 'title', text: `محاضرات مقياس ${mod.name}` },
-    { type: 'small', text: `${meta} — 20 محاضرة + ملخص القوانين — SEGC` },
+    { type: 'title', text: `ملخص قوانين وروابط مقياس ${mod.name}` },
+    { type: 'small', text: `${meta} — ملخص القوانين + محاضرات ومطبوعات خارجية — SEGC` },
     { type: 'p', text: LECTURES_NOTE },
-    { type: 'h1', text: 'فهرس المحاضرات' },
-    ...lectures.map((l) => ({ type: 'bullet', text: l.title })),
-    ...lectures.flatMap(lectureBlocks),
-    ...lawsBlocks(mod),
+    ...lawsBlocks(mod, lawsOverride),
+    { type: 'h1', text: 'محاضرات ومطبوعات خارجية — روابط مباشرة' },
+    ...moduleExternalLinks(mod).map((l) => ({ type: 'bullet', text: `${l.label} — ${l.url}` })),
     ...sourcesBlocks(),
   ];
 }
 
-export function pdfFileName(mod, kind = 'module', lecture = null) {
+export function pdfFileName(mod, kind = 'module') {
   const clean = (s) => String(s).replace(/[\\/:*?"<>|]/g, ' ').trim();
-  if (kind === 'lecture' && lecture) return clean(`${mod.name} - المحاضرة ${lecture.number}`) + '.pdf';
   if (kind === 'laws') return clean(`قوانين ${mod.name}`) + '.pdf';
-  return clean(`محاضرات ${mod.name}`) + '.pdf';
+  return clean(`قوانين وروابط ${mod.name}`) + '.pdf';
 }
 
 // ---- Canvas A4 renderer (native Arabic shaping) ----
@@ -119,8 +100,8 @@ function wrapLines(ctx, text, maxWidth) {
   return lines.length ? lines : [''];
 }
 
-export async function downloadPdf(mod, kind = 'module', lecture = null) {
-  const blocks = buildPdfBlocks(mod, kind, lecture);
+export async function downloadPdf(mod, kind = 'module', lawsOverride = null) {
+  const blocks = buildPdfBlocks(mod, kind, lawsOverride);
   const { jsPDF } = await import('jspdf');
   const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
   const canvas = document.createElement('canvas');
@@ -168,7 +149,7 @@ export async function downloadPdf(mod, kind = 'module', lecture = null) {
   const blob = doc.output('blob');
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  a.href = url; a.download = pdfFileName(mod, kind, lecture); a.click();
+  a.href = url; a.download = pdfFileName(mod, kind); a.click();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
   return { pages: page, bytes: blob.size };
 }

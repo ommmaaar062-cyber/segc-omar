@@ -11,7 +11,7 @@ const dict = {
   home: { ar: 'الرئيسية', fr: 'Accueil', en: 'Home' },
   departments: { ar: 'الأقسام والتخصصات', fr: 'Départements', en: 'Departments' },
   modules: { ar: 'المقاييس', fr: 'Modules', en: 'Modules' },
-  lectures: { ar: 'المحاضرات', fr: 'Cours', en: 'Lectures' },
+  lectures: { ar: 'محاضرات ومطبوعات خارجية', fr: 'Cours et polycopiés externes', en: 'External lectures & handouts' },
   tests: { ar: 'الاختبارات', fr: 'Tests', en: 'Tests' },
   library: { ar: 'المكتبة الجامعية', fr: 'Bibliothèque', en: 'Library' },
   ai: { ar: 'مساعد الذكاء الاصطناعي', fr: 'Assistant IA', en: 'AI Assistant' },

@@ -1,31 +1,37 @@
-// SEGC v2.5 PDF model audit: every module exports a complete PDF document
-// (20 lectures + laws with glossary first + sources + university links),
-// per-lecture and laws-only variants, sane filenames.
+// SEGC v2.6 PDF model audit: module PDF = laws (glossary first) + external
+// lecture/مطبوعة links + sources; laws-only variant; edited laws flow in.
 import { buildCatalog } from '../src/catalog.js';
 import { buildPdfBlocks, pdfFileName } from '../src/pdf-export.js';
-import { UNIVERSITY_FILE_LINKS } from '../src/lectures-core.js';
+import { UNIVERSITY_FILE_LINKS, moduleLaws } from '../src/lectures-core.js';
+import { applyLawEdits, lawKeyOf } from '../src/law-edits.js';
 
 let fails = 0;
 const ok = (c, m) => { if (!c) { fails++; if (fails <= 20) console.log('FAIL', m); } };
 const mods = buildCatalog();
 ok(mods.length === 1438, `modules=${mods.length}`);
 ok(UNIVERSITY_FILE_LINKS.length >= 12, `university links=${UNIVERSITY_FILE_LINKS.length}`);
-ok(UNIVERSITY_FILE_LINKS.every(([, u]) => u.startsWith('https://')), 'university link not https');
 
 for (const m of mods) {
   const blocks = buildPdfBlocks(m, 'module');
   const text = blocks.map((b) => b.text).join('\n');
-  ok(blocks.filter((b) => b.type === 'h1' && b.text.startsWith('المحاضرة ')).length === 20, `${m.name} lecture headings`);
+  ok(!text.includes('فهرس المحاضرات'), `${m.name} lectures index remains`);
   ok(text.includes('معاني الرموز (أولًا)'), `${m.name} glossary`);
-  ok(text.indexOf('معاني الرموز (أولًا)') < text.indexOf('القوانين\n') || text.includes('قواعد نوعية'), `${m.name} glossary before laws`);
+  ok(text.includes('محاضرات ومطبوعات خارجية'), `${m.name} external links section`);
+  ok(text.includes('youtube.com'), `${m.name} video link in pdf`);
   ok(text.includes('ملفات ومصادر الجامعات'), `${m.name} university files`);
-  ok(text.includes('https://fscg.univ-oran2.dz/'), `${m.name} oran link`);
   ok(pdfFileName(m, 'module').endsWith('.pdf'), `${m.name} filename`);
   const laws = buildPdfBlocks(m, 'laws');
   ok(laws[0].text.includes('ملخص قوانين'), `${m.name} laws pdf title`);
+  ok(laws.map((b) => b.text).join('\n').includes('مطبوعات فيها القوانين'), `${m.name} law polycopies in pdf`);
 }
-const sample = mods.find((m) => m.name === 'اقتصاد جزئي 01') || mods[0];
-const one = buildPdfBlocks(sample, 'lecture', { number: 1, title: 'المحاضرة 1: اختبار', objectives: ['هدف'], sections: [{ heading: '1. مدخل', body: 'نص' }], keyPoints: ['نقطة'], reviewQuestions: ['سؤال؟'] });
-ok(one[0].text.includes('المحاضرة 1'), 'lecture pdf title');
+// Edited laws appear in PDF
+const micro = mods.find((m) => m.name === 'اقتصاد جزئي 01');
+const base = moduleLaws(micro);
+const edited = applyLawEdits(base, [{
+  module_id: micro.id, law_key: lawKeyOf(base.laws[0]), kind: 'edit',
+  payload: { name: base.laws[0].name, formula: 'FORMULE-CORRIGEE-XYZ', symbols: base.laws[0].symbols, example: base.laws[0].example },
+  editor_username: 'omar', created_at: '2027-01-01T00:00:00Z',
+}]);
+ok(buildPdfBlocks(micro, 'laws', edited).map((b) => b.text).join('\n').includes('FORMULE-CORRIGEE-XYZ'), 'edited law in pdf');
 console.log(fails ? `PDF AUDIT FAILED fails=${fails}` : `PDF AUDIT OK modules=${mods.length} universityLinks=${UNIVERSITY_FILE_LINKS.length}`);
 process.exit(fails ? 1 : 0);

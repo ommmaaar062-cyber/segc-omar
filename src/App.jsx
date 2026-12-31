@@ -37,7 +37,7 @@ const ProgressMapPage = lazy(() => import('./bundle.jsx').then((m) => ({ default
 const RewardsPage = lazy(() => import('./bundle.jsx').then((m) => ({ default: m.RewardsPage })));
 const SuggestionsPage = lazy(() => import('./bundle.jsx').then((m) => ({ default: m.SuggestionsPage })));
 const AboutPage = lazy(() => import('./bundle.jsx').then((m) => ({ default: m.AboutPage })));
-const LecturesTab = lazy(() => import('./lectures.jsx').then((m) => ({ default: m.LecturesTab })));
+const ExternalTab = lazy(() => import('./lectures.jsx').then((m) => ({ default: m.ExternalTab })));
 const LawsTab = lazy(() => import('./lectures.jsx').then((m) => ({ default: m.LawsTab })));
 import { LANGS, t } from './i18n.js';
 import * as AI from './ai.js';
@@ -498,7 +498,7 @@ export default function App() {
             specialtiesOf={specialtiesOf} questionsOf={questionsOf} setNotice={setNotice} />
         )}
         <footer className="app-footer">
-          <span>SEGC v2.5.0 — المنصة الجامعية الرقمية، من مجموعة VISION &amp; ELITE DZ</span>
+          <span>SEGC v2.6.0 — المنصة الجامعية الرقمية، من مجموعة VISION &amp; ELITE DZ</span>
           <span className="app-footer-links">
             <button type="button" className="btn ghost small" onClick={() => go('about')}>
               <Icon name="info" size={15} /> {t(lang, 'about')}
@@ -1300,7 +1300,7 @@ function ModuleDetail({ mod, db, update, student, questionsOf, go, setTestModule
   const files = db.files.filter((f) => f.moduleId === mod.id);
   const books = [...BOOKS_SEED, ...db.books].filter((b) => b.deptId === mod.deptId);
   const tabs = [
-    ['overview', 'نظرة عامة'], ['lessons', 'المحاضرات (20)'], ['laws', 'ملخص القوانين'], ['summary', 'الملخصات'], ['files', 'ملفات PDF'],
+    ['overview', 'نظرة عامة'], ['lessons', 'محاضرات ومطبوعات خارجية'], ['laws', 'ملخص القوانين'], ['summary', 'الملخصات'], ['files', 'ملفات PDF'],
     ['questions', 'بنك الأسئلة'], ['exercises', 'التمارين والحلول'], ['exams', 'الامتحانات السابقة'],
     ['books', 'الكتب والمراجع'], ['ai', 'مساعد الذكاء الاصطناعي'],
   ];
@@ -1339,7 +1339,7 @@ function ModuleDetail({ mod, db, update, student, questionsOf, go, setTestModule
           <h3>وصف المقياس</h3>
           <p className="muted">
             مقياس {mod.name} لطلبة {levelName(mod.level)}، قسم {deptName(mod.deptId)}، تخصص {mod.specialty}،
-            في السداسي {mod.semester}. يحتوي على 20 محاضرة منظمة وملخص قوانين المقياس في آخرها، وبنك أسئلة من {questions.length} سؤالاً
+            في السداسي {mod.semester}. فيه روابط مباشرة لمحاضرات ومطبوعات خارجية وملخص قوانين المقياس برموزه (يقدر أي طالب يعدلها)، وبنك أسئلة من {questions.length} سؤالاً
             بأربعة خيارات وشرح لكل إجابة، وتمارين وحلول وامتحانات سابقة وكتب ومراجع.
           </p>
           <div className="row">
@@ -1349,8 +1349,8 @@ function ModuleDetail({ mod, db, update, student, questionsOf, go, setTestModule
         </div>
       )}
       {tab === 'lessons' && (
-        <Suspense fallback={<p className="muted">جارٍ تحميل المحاضرات…</p>}>
-          <LecturesTab mod={mod} student={student} setNotice={setNotice} FavButton={FavButton} />
+        <Suspense fallback={<p className="muted">جارٍ تحميل الروابط…</p>}>
+          <ExternalTab mod={mod} setNotice={setNotice} />
           {db.customLessons.filter((l) => l.moduleId === mod.id).map((l) => (
             <div className="card" key={l.id} style={{ marginTop: 12 }}>
               <h3>{l.title}</h3><p className="muted">{l.summary}</p>
@@ -1361,7 +1361,7 @@ function ModuleDetail({ mod, db, update, student, questionsOf, go, setTestModule
       )}
       {tab === 'laws' && (
         <Suspense fallback={<p className="muted">جارٍ تحميل ملخص القوانين…</p>}>
-          <LawsTab mod={mod} setNotice={setNotice} />
+          <LawsTab mod={mod} student={student} setNotice={setNotice} />
         </Suspense>
       )}
       {tab === 'summary' && (
@@ -1450,15 +1450,15 @@ function Lectures({ db, modules, openModule }) {
   const list = modules.filter((m) => !q || m.name.includes(q)).slice(0, 24);
   return (
     <>
-      <h1>المحاضرات والملخصات</h1>
-      <input placeholder="ابحث عن مقياس أو محاضرة…" value={q} onChange={(e) => setQ(e.target.value)} />
+      <h1>المحاضرات والمطبوعات الخارجية</h1>
+      <input placeholder="ابحث عن مقياس…" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="grid">
         {list.map((m) => (
           <div className="card" key={m.id}>
             <span className="chip">{m.level}</span><span className="chip">{m.semester}</span>{m.isNew && <span className="chip amber">جديد</span>}
             <h3>{m.name}</h3>
-            <p className="muted">20 محاضرة + ملخص قوانين • {db.files.filter((f) => f.moduleId === m.id).length} ملفاً منشوراً</p>
-            <button className="btn small" onClick={() => openModule(m)}>قراءة المحاضرات</button>
+            <p className="muted">روابط محاضرات ومطبوعات خارجية + ملخص قوانين • {db.files.filter((f) => f.moduleId === m.id).length} ملفاً منشوراً</p>
+            <button className="btn small" onClick={() => openModule(m)}>فتح الروابط والمطبوعات</button>
           </div>
         ))}
       </div>

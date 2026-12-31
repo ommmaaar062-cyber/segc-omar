@@ -1,4 +1,4 @@
-// SEGC v2.5 laws engine (re-audited v2.5 again: standard Algerian-university notation): expanded ملخص القوانين per module (toward 50 genuine
+// SEGC v2.6 laws engine (symbols/formulas corrected against Algerian university مطبوعات): expanded ملخص القوانين per module (toward 50 genuine
 // laws/rules where the field has them; honest count otherwise — never padded),
 // standard symbols as taught in Algerian universities, symbols glossary first.
 // Banks are original SEGC content; formulas are standard and unchanged.
@@ -97,7 +97,7 @@ export function moduleLaws(mod) {
   const glossary = [...glossaryMap.entries()].map(([symbol, meaning]) => ({ symbol, meaning }));
   const result = {
     title: `ملخص قوانين ${mod.name} — السداسي ${mod.semester}`,
-    note: `قوانين وقواعد هذا المقياس في سداسيه (${laws.length} قانونًا/قاعدة حقيقية من مجاله، دون حشو). صيغ قياسية برموز معتادة في تدريس المقاييس بالجامعات الجزائرية (PIB، IPC، TVA، IBS، IRG، TAP، FR/BFR/TN، VAN/TRI، CMPC، SCF، IAS/IFRS) — ليست اعتمادًا رسميًا من كل جامعة على حدة. النسب والجداول الجبائية والتنظيمية تتغير بقوانين المالية، فتحقق من آخر تحديث ومن أستاذك.`,
+    note: `قوانين وقواعد هذا المقياس في سداسيه (${laws.length} قانونًا/قاعدة حقيقية من مجاله، دون حشو). صيغ قياسية برموز معتادة في تدريس المقاييس بالجامعات الجزائرية (PIB، IPC، TVA، IBS، IRG، IFU، FRng/BFRg/TN، VAN/TRI، CMPC، SCF، IAS/IFRS) بعد مقارنتها بمطبوعات جامعات جزائرية وتصحيحها في v2.6 — ليست اعتمادًا رسميًا من كل جامعة على حدة. النسب والجداول الجبائية والتنظيمية تتغير بقوانين المالية، فتحقق من آخر تحديث ومن أستاذك.`,
     laws,
     glossary,
     count: laws.length,

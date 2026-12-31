@@ -714,7 +714,7 @@ export function SuggestionsPage({ db, update, student, postsData, refreshPosts, 
 /* ================= 10) من نحن ================= */
 export function AboutPage({ modules, go, setNotice }) {
   const features = [
-    ['books', 'blue', 'المقاييس والدروس', '1438 مقياساً (منها 24 مقياساً جديداً) × 20 محاضرة منظمة وملخص قوانين لكل مقياس، وفق برامج جامعات جزائرية مع المصادر.'],
+    ['books', 'blue', 'المقاييس والدروس', '1438 مقياساً (منها 24 مقياساً جديداً)، لكل مقياس روابط مباشرة لمحاضرات ومطبوعات خارجية وملخص قوانين برموزه يقدر أي طالب يعدلها، مع المصادر.'],
     ['clipboard-check', 'green', 'بنك أسئلة QCM', '50 سؤالاً في كل مقياس، اختبارات وامتحان محاكاة كامل بوقت حقيقي.'],
     ['share', 'teal', 'ملفات ودروس الطلبة', 'الطلبة يشاركون المحاضرات والملخصات PDF وصوراً، وتصل للجميع.'],
     ['users', 'violet', 'منشورات الطلبة', 'أسئلة ونقاشات وتعليقات وتصويت على الاقتراحات.'],
@@ -799,7 +799,7 @@ export function AboutPage({ modules, go, setNotice }) {
         </p>
       </div>
       <p className="muted" style={{ textAlign: 'center', marginTop: 16 }}>
-        SEGC v2.5.0 — من مجموعة VISION &amp; ELITE DZ
+        SEGC v2.6.0 — من مجموعة VISION &amp; ELITE DZ
       </p>
     </>
   );

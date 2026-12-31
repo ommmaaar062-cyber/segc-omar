@@ -3,7 +3,7 @@ import { Icon } from './icons.jsx';
 import { ReadButton } from './tools.jsx';
 import {
   moduleLaws, moduleExternalLinks, lawPolycopieLinks, moduleSeriesLinks, moduleExamLinks, SERIES_NOTE, EXAMS_NOTE,
-  moduleResearchRefs, RESEARCH_REFS_NOTE, APA_EXAMPLES,
+  moduleRefs, REFS_NOTE, APA_EXAMPLES,
   CURRICULUM_SOURCES, UNIVERSITY_FILE_LINKS, UNIVERSITY_FILES_NOTE, LECTURES_NOTE,
 } from './lectures-core.js';
 import {
@@ -292,14 +292,16 @@ export function ExamsPdfTab({ mod, setNotice }) {
     <LinkButtons links={links} /><SourcesBlock /></>);
 }
 
-// «مراجع البحث — كتب ومجلات PDF»: research modules only (v2.9).
-export function ResearchRefsTab({ mod, setNotice }) {
-  const refs = useMemo(() => moduleResearchRefs(mod), [mod]);
+// «مراجع وكتب وبحث»: every module (v3.0); research modules keep the
+// deeper methodology set merged with their field bank.
+export function RefsTab({ mod, setNotice }) {
+  const refs = useMemo(() => moduleRefs(mod), [mod]);
   return (<>
-    <div className="card"><h3>مراجع البحث — كتب ومجلات PDF — {mod.name}</h3><p className="muted">{RESEARCH_REFS_NOTE}</p>
+    <div className="card"><h3>مراجع وكتب وبحث — {mod.name}</h3><p className="muted">{REFS_NOTE}</p>
+    <p><span className="chip">{refs.fieldLabel}</span> <span className="chip">{refs.books.length} كتابًا/مرجعًا</span> <span className="chip">{refs.journals.length} مجلة/منصة</span>{refs.research && <span className="chip amber">مقياس بحوث — مراجع منهجية معمقة</span>}</p>
     <div className="row" style={{marginTop:10}}><PdfButton mod={mod} kind="refs" setNotice={setNotice} label="تحميل ملف المراجع PDF" /></div></div>
 
-    <div className="card" style={{marginTop:14}}><h3>كتب منهجية البحث</h3>
+    <div className="card" style={{marginTop:14}}><h3>كتب ومراجع {refs.fieldLabel}{refs.research ? ' ومنهجية البحث' : ''}</h3>
       <div className="grid" style={{marginTop:12}}>
         {refs.books.map((b) => (
           <div className="card" key={b.title}><h3>{b.title}</h3>
@@ -318,13 +320,13 @@ export function ResearchRefsTab({ mod, setNotice }) {
       </ul>
     </div>
 
-    <div className="card" style={{marginTop:14}}><h3>مطبوعات منهجية البحث PDF — روابط مباشرة</h3>
+    {refs.direct.length > 0 && <div className="card" style={{marginTop:14}}><h3>مطبوعات PDF موثقة — روابط مباشرة</h3>
       <ul>
         {refs.direct.map((l) => (
           <li key={l.url}><a href={l.url} target="_blank" rel="noreferrer">{l.label}</a><span className="chip green">رابط مباشر PDF</span></li>
         ))}
       </ul>
-    </div>
+    </div>}
 
     <div className="card" style={{marginTop:14}}><h3>روابط بحث موجهة باسم المقياس والتخصص</h3></div>
     <LinkButtons links={refs.searches} />
@@ -334,3 +336,5 @@ export function ResearchRefsTab({ mod, setNotice }) {
     </div>
     <SourcesBlock /></>);
 }
+
+export const ResearchRefsTab = RefsTab;

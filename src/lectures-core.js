@@ -44,6 +44,7 @@ export const LECTURES_NOTE = 'روابط مباشرة لمحاضرات ومطب�
 // Hand-written 10-lecture topic progressions for common-trunk + L2 core modules.
 
 // ---- ملخص القوانين: expanded banks + symbols glossary in laws-core.js ----
+import { lawBankKeyFor } from './laws-core.js';
 export { LAW_BANKS, lawBankKeyFor, moduleLaws, parseSymbols } from './laws-core.js';
 
 // ---- Direct external lecture/مطبوعة links (verified curated + smart search) ----
@@ -163,11 +164,16 @@ export function moduleExamLinks(mod) {
   ];
 }
 
-// ---- مراجع البحث: كتب ومجلات PDF (v2.9) — مقاييس البحوث فقط ----
-// Omar: «زيد ملف يكون فيه مراجع كتب ومجلات روابط في مقاييس تاع بحوث فقط يكون pdf»
-// Only research-type modules get the «مراجع البحث — كتب ومجلات PDF» tab.
-export const RESEARCH_REFS_NOTE = 'ملف مراجع البحث: كتب منهجية موثقة ومجلات علمية جزائرية محكمة (منصة ASJP) ومطبوعات جامعية PDF، زيادة على روابط بحث موجهة باسم المقياس والتخصص. الكتب والمجلات والمطبوعات ملك لمؤلفيها وناشريها؛ نربط لصفحاتها الرسمية ولا نعيد نشرها، وتحقّق من أستاذك في أسلوب التوثيق المطلوب في جامعتك.';
-export { isResearchModule } from './catalog.js';
+// ---- مراجع وكتب وبحث (v3.0) — جميع المقاييس ----
+// Omar: «دير جميع مقاييس مراجع وكتب وكل ما يتعلق ببحث»
+// Every module gets the «مراجع وكتب وبحث» tab: field book bank + ASJP
+// journals for its field + verified direct مطبوعات + smart search links +
+// APA examples + downloadable references PDF. Research modules keep the
+// deeper methodology set on top of their field bank.
+export const REFS_NOTE = 'مراجع وكتب وكل ما يتعلق بالبحث في هذا المقياس: كتب معروفة في مجاله، مجلات علمية جزائرية محكمة (منصة ASJP)، مطبوعات جامعية PDF موثقة حيث وجدت، وروابط بحث موجهة باسم المقياس والتخصص. الكتب والمجلات والمطبوعات ملك لمؤلفيها وناشريها؛ نربط لصفحاتها الرسمية ولا نعيد نشرها، وتحقّق من أستاذك في أسلوب التوثيق المطلوب في جامعتك.';
+export const RESEARCH_REFS_NOTE = REFS_NOTE;
+import { isResearchModule } from './catalog.js';
+export { isResearchModule };
 // Curated methodology books: author/title verified; year/publisher only where
 // verified by search (أنجرس 2006 دار القصبة؛ دليو 2021 جامعة الجزائر 3).
 export const RESEARCH_BOOKS = [
@@ -203,24 +209,202 @@ export const APA_EXAMPLES = [
   'موقع إلكتروني: اسم الجهة. (السنة). عنوان الصفحة. الرابط',
   'داخل النص: (أنجرس، 2006) أو أنجرس (2006)؛ وعند ثلاثة مؤلفين فأكثر: (عبيدات وآخرون، السنة).',
 ];
-export function moduleResearchRefs(mod) {
+export function moduleResearchRefs(mod) { return moduleRefs(mod); }
+
+// ---- Field book banks (v3.0): real well-known books per field ----
+// Author/title are established references; detail is descriptive only —
+// year/publisher are stated solely where verified (methodology bank above).
+// Field key = lawBankKeyFor(mod), the same classification as laws.
+export const FIELD_LABELS = {
+  micro: 'الاقتصاد الجزئي', macro: 'الاقتصاد الكلي والاقتصاد العام',
+  accounting: 'المحاسبة والتدقيق', finance: 'المالية والبنوك والأسواق',
+  finmath: 'الرياضيات المالية', tax: 'الجباية والمالية العمومية',
+  marketing: 'التسويق والتجارة', management: 'التسيير وإدارة الأعمال',
+  law: 'القانون', stats: 'الإحصاء والاقتصاد القياسي',
+  math: 'الرياضيات وبحوث العمليات', method: 'منهجية البحث',
+  it: 'الإعلام الآلي ونظم المعلومات', language: 'اللغات الأجنبية',
+  general: 'الاقتصاد والتسيير — مراجع عامة',
+};
+export const FIELD_BOOKS = {
+  micro: [
+    ['N. Gregory Mankiw', 'مبادئ الاقتصاد (Principles of Economics)', 'مدخل جامعي شامل للاقتصاد الجزئي والكلي'],
+    ['Hal R. Varian', 'الاقتصاد الجزئي المتوسط (Intermediate Microeconomics)', 'مرجع نظرية المستهلك والمنتج وتوازن السوق'],
+    ['Robert S. Pindyck & Daniel L. Rubinfeld', 'الاقتصاد الجزئي (Microeconomics)', 'تطبيقات نظرية الأسواق والاحتكار والمنافسة'],
+    ['Paul A. Samuelson & William D. Nordhaus', 'الاقتصاد (Economics)', 'مرجع كلاسيكي في مبادئ الاقتصاد'],
+    ['Paul Krugman & Robin Wells', 'الاقتصاد الجزئي (Microeconomics)', 'شرح مبسط بنماذج وأمثلة تطبيقية'],
+    ['Walter Nicholson & Christopher Snyder', 'النظرية الاقتصادية الجزئية (Microeconomic Theory)', 'مرجع متقدم في التحليل الجزئي الرياضي'],
+  ],
+  macro: [
+    ['Olivier Blanchard', 'الاقتصاد الكلي (Macroeconomics)', 'النمو والبطالة والتضخم والسياسات الاقتصادية'],
+    ['N. Gregory Mankiw', 'الاقتصاد الكلي (Macroeconomics)', 'نماذج التوازن الكلي والدورات الاقتصادية'],
+    ['Andrew B. Abel, Ben S. Bernanke & Dean Croushore', 'الاقتصاد الكلي (Macroeconomics)', 'تحليل كلي حديث بالبيانات'],
+    ['Rüdiger Dornbusch, Stanley Fischer & Richard Startz', 'الاقتصاد الكلي (Macroeconomics)', 'مرجع في السياستين النقدية والمالية'],
+    ['Michael Burda & Charles Wyplosz', 'الاقتصاد الكلي: نص أوروبي (Macroeconomics: A European Text)', 'مقاربة أوروبية للاقتصاد الكلي المفتوح'],
+    ['Paul Krugman & Maurice Obstfeld', 'الاقتصاد الدولي (International Economics)', 'التجارة الدولية والمالية الدولية وسعر الصرف'],
+  ],
+  accounting: [
+    ['Jerry J. Weygandt, Paul D. Kimmel & Donald E. Kieso', 'المحاسبة المالية (Financial Accounting)', 'أساسيات المحاسبة المالية والقوائم المالية'],
+    ['Charles T. Horngren', 'محاسبة التكاليف (Cost Accounting)', 'مرجع محاسبة التكاليف والتسيير'],
+    ['Robert Libby, Patricia Libby & Frank Hodge', 'المحاسبة المالية (Financial Accounting)', 'تحليل القوائم المالية وقرارات المستثمرين'],
+    ['Belverd E. Needles, Marian Powers & Susan V. Crosson', 'مبادئ المحاسبة (Principles of Accounting)', 'مدخل شامل للمحاسبة المالية والإدارية'],
+    ['IFRS Foundation', 'المعايير الدولية لإعداد التقارير المالية (IFRS)', 'النص الرسمي لمعايير IAS/IFRS'],
+    ['Alvin A. Arens, Randal J. Elder & Mark S. Beasley', 'التدقيق وخدمات التأكيد (Auditing and Assurance Services)', 'مرجع التدقيق الخارجي والرقابة الداخلية'],
+  ],
+  finance: [
+    ['Richard A. Brealey, Stewart C. Myers & Franklin Allen', 'مبادئ مالية المؤسسة (Principles of Corporate Finance)', 'قرارات الاستثمار والتمويل وتقييم المشاريع'],
+    ['Stephen A. Ross, Randolph W. Westerfield & Bradford D. Jordan', 'أساسيات مالية المؤسسة (Corporate Finance)', 'مالية المؤسسة والأسواق المالية'],
+    ['Zvi Bodie, Alex Kane & Alan J. Marcus', 'الاستثمارات (Investments)', 'المحافظ المالية وتقييم الأصول والمخاطر'],
+    ['Aswath Damodaran', 'تقييم الاستثمارات (Investment Valuation)', 'تقييم المؤسسات والأصول المالية'],
+    ['Jonathan Berk & Peter DeMarzo', 'مالية المؤسسة (Corporate Finance)', 'قيمة الزمن للنقود والمخاطر والعائد'],
+    ['John C. Hull', 'الخيارات والعقود المستقبلية والمشتقات (Options, Futures, and Other Derivatives)', 'مرجع المشتقات المالية وإدارة المخاطر'],
+  ],
+  finmath: [
+    ['Stephen G. Kellison', 'نظرية الفائدة (The Theory of Interest)', 'مرجع الفائدة البسيطة والمركبة والدفعات والقروض'],
+    ['Samuel A. Broverman', 'رياضيات الاستثمار والائتمان (Mathematics of Investment and Credit)', 'الفائدة والخصم واستهلاك القروض'],
+    ['Joseph H. T. Kim', 'الرياضيات المالية (Financial Mathematics)', 'تطبيقات الفائدة والدفعات وتقييم السندات'],
+    ['Wai-Sum Chan & Yiu-Kuen Tse', 'الرياضيات المالية للاكتواريين (Financial Mathematics for Actuaries)', 'الدفعات والقروض وتقييم التدفقات'],
+    ['Richard A. Brealey, Stewart C. Myers & Franklin Allen', 'مبادئ مالية المؤسسة (Principles of Corporate Finance)', 'القيمة الحالية VAN ومعدل العائد الداخلي TRI'],
+    ['Jonathan Berk & Peter DeMarzo', 'مالية المؤسسة (Corporate Finance)', 'قيمة الزمن للنقود والدفعات الثابتة'],
+  ],
+  tax: [
+    ['المديرية العامة للضرائب — الجزائر', 'قانون الضرائب المباشرة والرسوم المماثلة', 'النص الرسمي لضرائب الدخل والأرباح في الجزائر'],
+    ['المديرية العامة للضرائب — الجزائر', 'قانون الرسوم على رقم الأعمال', 'النص الرسمي للرسم على القيمة المضافة TVA في الجزائر'],
+    ['الجمهورية الجزائرية', 'قوانين المالية السنوية', 'النسب والجداول الجبائية تتغير كل سنة بقانون المالية'],
+    ['Harvey S. Rosen & Ted Gayer', 'المالية العمومية (Public Finance)', 'الضرائب والنفقات العمومية وتحليل السياسات الجبائية'],
+    ['Joseph E. Stiglitz', 'اقتصاد القطاع العام (Economics of the Public Sector)', 'دور الدولة والضرائب والإنفاق العام'],
+    ['Richard A. Musgrave & Peggy B. Musgrave', 'المالية العمومية في النظرية والتطبيق (Public Finance in Theory and Practice)', 'مرجع كلاسيكي في المالية العمومية والجباية'],
+  ],
+  marketing: [
+    ['Philip Kotler & Kevin Lane Keller', 'إدارة التسويق (Marketing Management)', 'مرجع إدارة التسويق والاستراتيجيات التسويقية'],
+    ['Philip Kotler & Gary Armstrong', 'مبادئ التسويق (Principles of Marketing)', 'مدخل شامل لأساسيات التسويق'],
+    ['Michael R. Solomon', 'سلوك المستهلك (Consumer Behavior)', 'دراسة سلوك المستهلك وقرارات الشراء'],
+    ['Christopher Lovelock & Jochen Wirtz', 'تسويق الخدمات (Services Marketing)', 'تسويق الخدمات وتجربة الزبون'],
+    ['Naresh K. Malhotra', 'بحوث التسويق (Marketing Research)', 'منهجية بحوث التسويق وتحليل البيانات'],
+    ['David A. Aaker', 'بناء العلامات التجارية القوية (Building Strong Brands)', 'إدارة العلامة التجارية وقيمتها'],
+  ],
+  management: [
+    ['Stephen P. Robbins & Mary Coulter', 'الإدارة (Management)', 'وظائف الإدارة والتخطيط والتنظيم والقيادة'],
+    ['Peter F. Drucker', 'ممارسة الإدارة (The Practice of Management)', 'مرجع كلاسيكي في فكر التسيير'],
+    ['Michael E. Porter', 'الاستراتيجية التنافسية (Competitive Strategy)', 'تحليل المنافسة والميزة التنافسية'],
+    ['Robert S. Kaplan & David P. Norton', 'بطاقة الأداء المتوازن (The Balanced Scorecard)', 'قياس الأداء الاستراتيجي للمؤسسات'],
+    ['Gary Dessler', 'إدارة الموارد البشرية (Human Resource Management)', 'التوظيف والتكوين وتقييم الأداء'],
+    ['Harold Kerzner', 'إدارة المشاريع (Project Management)', 'تخطيط المشاريع ومتابعتها وتقييمها'],
+  ],
+  law: [
+    ['الجمهورية الجزائرية', 'القانون التجاري الجزائري', 'النص الرسمي للأعمال التجارية والشركات والأوراق التجارية'],
+    ['الجمهورية الجزائرية', 'القانون المدني الجزائري', 'العقود والالتزامات والمسؤولية المدنية'],
+    ['الجمهورية الجزائرية', 'قانون العمل والتشريعات الاجتماعية', 'علاقات العمل وحقوق العمال والضمان الاجتماعي'],
+    ['الجمهورية الجزائرية', 'قانون الإجراءات المدنية والإدارية', 'إجراءات التقاضي أمام الجهات القضائية'],
+    ['الجمهورية الجزائرية', 'قانون المنافسة والممارسات التجارية', 'حماية المنافسة والمستهلك في السوق الجزائرية'],
+    ['الجمهورية الجزائرية', 'قانون الاستثمار', 'الإطار القانوني لتشجيع الاستثمار في الجزائر'],
+  ],
+  stats: [
+    ['Damodar N. Gujarati & Dawn C. Porter', 'الاقتصاد القياسي الأساسي (Basic Econometrics)', 'مرجع الانحدار والاقتصاد القياسي التطبيقي'],
+    ['Jeffrey M. Wooldridge', 'مدخل إلى الاقتصاد القياسي (Introductory Econometrics)', 'تحليل الانحدار والبيانات المقطعية والزمنية'],
+    ['David S. Moore, George P. McCabe & Bruce A. Craig', 'مدخل إلى ممارسة الإحصاء (Introduction to the Practice of Statistics)', 'الإحصاء الوصفي والاستدلال الإحصائي'],
+    ['Sheldon M. Ross', 'مدخل إلى الاحتمالات (A First Course in Probability)', 'نظرية الاحتمالات والمتغيرات العشوائية'],
+    ['Douglas C. Montgomery & George C. Runger', 'الإحصاء التطبيقي والاحتمالات للمهندسين (Applied Statistics and Probability for Engineers)', 'تطبيقات إحصائية واختبارات الفرضيات'],
+    ['William H. Greene', 'التحليل القياسي (Econometric Analysis)', 'مرجع متقدم في الاقتصاد القياسي'],
+  ],
+  math: [
+    ['James Stewart', 'التفاضل والتكامل (Calculus)', 'مرجع التحليل الرياضي والدوال والمشتقات والتكامل'],
+    ['Knut Sydsæter & Peter J. Hammond', 'الرياضيات للتحليل الاقتصادي (Mathematics for Economic Analysis)', 'رياضيات موجهة لطلبة الاقتصاد والتسيير'],
+    ['Carl P. Simon & Lawrence Blume', 'الرياضيات للاقتصاديين (Mathematics for Economists)', 'الجبر الخطي والأمثلية في الاقتصاد'],
+    ['Alpha C. Chiang & Kevin Wainwright', 'الطرق الأساسية في الاقتصاد الرياضي (Fundamental Methods of Mathematical Economics)', 'التحليل الاقتصادي بالنماذج الرياضية'],
+    ['David C. Lay, Steven R. Lay & Judi J. McDonald', 'الجبر الخطي وتطبيقاته (Linear Algebra and Its Applications)', 'المصفوفات والفضاءات المتجهية'],
+    ['Hamdy A. Taha', 'بحوث العمليات: مدخل (Operations Research: An Introduction)', 'البرمجة الخطية ونماذج الأمثلية'],
+  ],
+  method: RESEARCH_BOOKS,
+  it: [
+    ['Kenneth C. Laudon & Jane P. Laudon', 'نظم المعلومات الإدارية (Management Information Systems)', 'نظم المعلومات في المؤسسات والأعمال الرقمية'],
+    ['Andrew S. Tanenbaum & David J. Wetherall', 'شبكات الحاسوب (Computer Networks)', 'مرجع شبكات الحاسوب والإنترنت'],
+    ['Abraham Silberschatz, Henry F. Korth & S. Sudarshan', 'مفاهيم نظم قواعد البيانات (Database System Concepts)', 'قواعد البيانات ولغة SQL'],
+    ['Stuart Russell & Peter Norvig', 'الذكاء الاصطناعي: مقاربة حديثة (Artificial Intelligence: A Modern Approach)', 'مرجع الذكاء الاصطناعي وتعلم الآلة'],
+    ['Ian Sommerville', 'هندسة البرمجيات (Software Engineering)', 'تطوير البرمجيات وإدارة مشاريعها'],
+    ['Ramesh Sharda, Dursun Delen & Efraim Turban', 'ذكاء الأعمال والتحليلات (Business Intelligence and Analytics)', 'تحليل البيانات ودعم اتخاذ القرار'],
+  ],
+  language: [
+    ['Raymond Murphy', 'قواعد اللغة الإنجليزية قيد الاستعمال (English Grammar in Use)', 'مرجع قواعد الإنجليزية لطلبة الجامعة'],
+    ['Michael Swan', 'الاستعمال العملي للإنجليزية (Practical English Usage)', 'دليل استعمال الإنجليزية الصحيح'],
+    ['Betty Schrampfer Azar', 'فهم واستعمال قواعد الإنجليزية (Understanding and Using English Grammar)', 'تمارين قواعد الإنجليزية بمستويات متدرجة'],
+    ['Michael McCarthy & Felicity O’Dell', 'المفردات الإنجليزية قيد الاستعمال (English Vocabulary in Use)', 'تنمية الرصيد اللغوي الإنجليزي'],
+    ['Bescherelle', 'فن تصريف الأفعال الفرنسية (L’art de conjuguer)', 'مرجع تصريف الأفعال في اللغة الفرنسية'],
+    ['Maurice Grevisse & André Goosse', 'الاستعمال الجيد للفرنسية (Le bon usage)', 'مرجع قواعد اللغة الفرنسية'],
+  ],
+  general: [
+    ['Paul A. Samuelson & William D. Nordhaus', 'الاقتصاد (Economics)', 'مرجع كلاسيكي في مبادئ الاقتصاد'],
+    ['N. Gregory Mankiw', 'مبادئ الاقتصاد (Principles of Economics)', 'مدخل جامعي شامل للاقتصاد'],
+    ['Stephen P. Robbins & Mary Coulter', 'الإدارة (Management)', 'وظائف الإدارة في المؤسسات'],
+    ['Philip Kotler & Gary Armstrong', 'مبادئ التسويق (Principles of Marketing)', 'مدخل شامل لأساسيات التسويق'],
+    ['Jerry J. Weygandt, Paul D. Kimmel & Donald E. Kieso', 'المحاسبة المالية (Financial Accounting)', 'أساسيات المحاسبة المالية'],
+    ['موريس أنجرس', 'منهجية البحث العلمي في العلوم الإنسانية: تدريبات عملية', 'ترجمة بوزيد صحراوي وآخرين — دار القصبة، الجزائر 2006'],
+  ],
+};
+// ASJP journal subsets per field (ids verified live in v2.9).
+const J = Object.fromEntries(RESEARCH_JOURNALS.map((j) => [j[1].split('/').pop() || 'asjp', j]));
+const journalSet = (ids) => [RESEARCH_JOURNALS[0], ...ids.map((id) => J[id]).filter(Boolean)];
+export const FIELD_JOURNALS = {
+  micro: journalSet(['63', '258', '85', '341']),
+  macro: journalSet(['63', '258', '85', '341']),
+  accounting: journalSet(['58', '328', '109', '85']),
+  finance: journalSet(['58', '328', '109', '85']),
+  finmath: journalSet(['58', '328', '109']),
+  tax: journalSet(['58', '328', '109', '258']),
+  marketing: journalSet(['85', '109', '258', '63']),
+  management: journalSet(['63', '258', '58', '109']),
+  law: journalSet(['258', '63', '85']),
+  stats: journalSet(['63', '85', '341', '258']),
+  math: journalSet(['63', '85', '341']),
+  method: RESEARCH_JOURNALS,
+  it: journalSet(['258', '63', '85']),
+  language: journalSet(['258', '63', '85']),
+  general: journalSet(['63', '258', '85', '109']),
+};
+export function refsFieldKeyFor(mod) {
+  const key = lawBankKeyFor(mod);
+  return FIELD_BOOKS[key] ? key : 'general';
+}
+// References for EVERY module; research modules keep the deeper methodology
+// set (8 methodology books + full ASJP list + direct methodology PDFs)
+// merged with their field bank.
+export function moduleRefs(mod) {
   const n = mod.name;
   const spec = mod.specialty || '';
-  return {
-    books: RESEARCH_BOOKS.map(([author, title, detail]) => ({
+  const field = refsFieldKeyFor(mod);
+  const research = isResearchModule(mod);
+  const bookRows = research && field !== 'method'
+    ? [...RESEARCH_BOOKS, ...FIELD_BOOKS[field]]
+    : FIELD_BOOKS[field];
+  const seen = new Set();
+  const books = bookRows.filter(([author, title]) => { const k = author + '|' + title; return !seen.has(k) && seen.add(k); })
+    .map(([author, title, detail]) => ({
       author, title, detail,
       url: google(`كتاب ${title} ${author} pdf`),
       kind: 'book',
-    })),
-    journals: RESEARCH_JOURNALS.map(([label, url, field]) => ({ label, url, field, kind: 'journal' })),
-    direct: RESEARCH_DIRECT_PDFS.map(([label, url]) => ({ label, url, kind: 'direct' })),
-    searches: [
+    }));
+  const journalRows = research ? RESEARCH_JOURNALS : FIELD_JOURNALS[field];
+  const journals = journalRows.map(([label, url, f]) => ({ label, url, field: f, kind: 'journal' }));
+  const directMap = new Map();
+  for (const l of curatedLinks(mod)) directMap.set(l.url, l);
+  if (research || field === 'method') {
+    for (const [label, url] of RESEARCH_DIRECT_PDFS) {
+      if (!directMap.has(url)) directMap.set(url, { label, url, kind: 'direct' });
+    }
+  }
+  const searches = [
+    { label: `كتاب ${n} PDF`, url: google(`filetype:pdf كتاب ${n}`), kind: 'pdf' },
+    { label: `مراجع ${n} — كتب ومطبوعات`, url: google(`مراجع ${n} كتب مطبوعات جامعة الجزائر`), kind: 'pdf' },
+    { label: `مقالات ${n} في مجلات ASJP`, url: google(`site:asjp.cerist.dz ${n}`), kind: 'asjp' },
+    { label: `مذكرات تخرج في ${spec || n} PDF`, url: google(`filetype:pdf مذكرة تخرج ${spec || n} جامعة site:dz`), kind: 'pdf' },
+    { label: `بحوث ومقالات في ${n} — Google Scholar`, url: `https://scholar.google.com/scholar?q=${enc(n + ' ' + spec)}`, kind: 'scholar' },
+    { label: `مطبوعة ${n} PDF من الجامعات الجزائرية`, url: google(`filetype:pdf مطبوعة ${n} جامعة site:dz`), kind: 'uni' },
+    ...(research ? [
       { label: 'كتاب منهجية البحث العلمي PDF', url: google('filetype:pdf كتاب منهجية البحث العلمي'), kind: 'pdf' },
-      { label: `مطبوعة ${n} PDF من الجامعات الجزائرية`, url: google(`filetype:pdf مطبوعة ${n} جامعة site:dz`), kind: 'uni' },
-      { label: `مقالات ${spec} في مجلات ASJP`, url: google(`site:asjp.cerist.dz ${spec}`), kind: 'asjp' },
-      { label: `مذكرات تخرج في ${spec} PDF`, url: google(`filetype:pdf مذكرة تخرج ${spec} جامعة site:dz`), kind: 'pdf' },
-      { label: `بحوث ومقالات في ${n} — Google Scholar`, url: `https://scholar.google.com/scholar?q=${enc(n + ' ' + spec)}`, kind: 'scholar' },
       { label: 'دليل إعداد مذكرة التخرج PDF', url: google('filetype:pdf دليل إعداد مذكرة التخرج جامعة الجزائر'), kind: 'pdf' },
-    ],
+    ] : []),
+  ];
+  return {
+    field, fieldLabel: FIELD_LABELS[field], research,
+    books, journals, direct: [...directMap.values()], searches,
   };
 }

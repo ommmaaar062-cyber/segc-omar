@@ -5,7 +5,8 @@ import { buildCatalog, isResearchModule } from '../src/catalog.js';
 import {
   moduleLaws, moduleExternalLinks, lawPolycopieLinks, moduleSeriesLinks, moduleExamLinks,
   CURRICULUM_SOURCES, LAW_BANKS, parseSymbols,
-  moduleResearchRefs, RESEARCH_BOOKS, RESEARCH_JOURNALS, RESEARCH_DIRECT_PDFS, APA_EXAMPLES,
+  moduleRefs, FIELD_BOOKS, FIELD_JOURNALS, FIELD_LABELS,
+  RESEARCH_BOOKS, RESEARCH_JOURNALS, RESEARCH_DIRECT_PDFS, APA_EXAMPLES,
 } from '../src/lectures-core.js';
 import { applyLawEdits, validateLawPayload, lawKeyOf, symbolKeyOf } from '../src/law-edits.js';
 
@@ -107,7 +108,8 @@ try { validateLawPayload('edit', { name: '', formula: '' }); } catch { threw = t
 ok(threw, 'validate rejects empty');
 ok(CURRICULUM_SOURCES.length >= 12, 'sources list');
 
-// Research references (v2.9): research modules only
+// References/books/research in ALL modules (v3.0); research modules keep
+// the deeper methodology set.
 const research = mods.filter(isResearchModule);
 ok(research.length >= 150 && research.length < mods.length / 4, `research modules=${research.length}`);
 ok(!isResearchModule(mods.find((m) => m.name === 'اقتصاد جزئي 01')), 'micro must not be research');
@@ -117,14 +119,30 @@ ok(RESEARCH_BOOKS.length >= 8 && RESEARCH_BOOKS.every(([a, t, d]) => a && t && d
 ok(RESEARCH_JOURNALS.length >= 8 && RESEARCH_JOURNALS.every(([, u]) => u.includes('asjp.cerist.dz')), 'ASJP journals');
 ok(RESEARCH_DIRECT_PDFS.length >= 2 && RESEARCH_DIRECT_PDFS.every(([, u]) => /^https?:\/\//.test(u)), 'direct methodology PDFs');
 ok(APA_EXAMPLES.length >= 4, 'APA examples');
-for (const m of research) {
-  const r = moduleResearchRefs(m);
-  ok(r.books.length >= 8 && r.journals.length >= 8 && r.direct.length >= 2 && r.searches.length >= 5, `${m.name} refs incomplete`);
-  ok([...r.books, ...r.journals, ...r.direct, ...r.searches].every((l) => /^https?:\/\//.test(l.url)), `${m.name} bad refs link`);
-  ok(r.searches.some((l) => decodeURIComponent(l.url).includes('مذكرة')), `${m.name} no thesis search`);
+const fieldKeys = Object.keys(FIELD_BOOKS);
+ok(fieldKeys.length >= 14, `field banks=${fieldKeys.length}`);
+for (const k of fieldKeys) {
+  ok(FIELD_BOOKS[k].length >= 5 && FIELD_BOOKS[k].every(([a, t, d]) => a && t && d), `${k} books>=5`);
+  ok(new Set(FIELD_BOOKS[k].map(([a, t]) => a + '|' + t)).size === FIELD_BOOKS[k].length, `${k} duplicate books`);
+  ok(FIELD_JOURNALS[k].length >= 3 && FIELD_JOURNALS[k].every(([, u]) => u.includes('asjp.cerist.dz')), `${k} journals>=3 ASJP`);
+  ok(Boolean(FIELD_LABELS[k]), `${k} label`);
 }
-ok(appSrc.includes('مراجع البحث — كتب ومجلات PDF') && appSrc.includes('isResearchModule(mod)'), 'refs tab gated to research modules');
-console.log(`RESEARCH modules=${research.length} books=${RESEARCH_BOOKS.length} journals=${RESEARCH_JOURNALS.length} directPdfs=${RESEARCH_DIRECT_PDFS.length}`);
+const fieldDist = {};
+for (const m of mods) {
+  const r = moduleRefs(m);
+  fieldDist[r.field] = (fieldDist[r.field] || 0) + 1;
+  ok(r.books.length >= 5 && r.journals.length >= 3 && r.searches.length >= 5, `${m.name} refs books=${r.books.length} journals=${r.journals.length}`);
+  ok([...r.books, ...r.journals, ...r.direct, ...r.searches].every((l) => /^https?:\/\//.test(l.url)), `${m.name} bad refs link`);
+  ok(r.searches.some((l) => decodeURIComponent(l.url).includes('كتاب')), `${m.name} no book search`);
+  ok(r.searches.some((l) => l.url.includes('asjp.cerist.dz')), `${m.name} no ASJP search`);
+  ok(r.searches.some((l) => decodeURIComponent(l.url).includes('مذكرة')), `${m.name} no thesis search`);
+  ok(r.searches.some((l) => l.url.includes('scholar.google.com')), `${m.name} no Scholar search`);
+  if (isResearchModule(m)) {
+    ok(r.research && r.books.length >= 8 && r.journals.length >= 8 && r.direct.length >= 2, `${m.name} research deeper set`);
+  }
+}
+ok(appSrc.includes('مراجع وكتب وبحث') && !appSrc.includes('isResearchModule(mod)'), 'refs tab in every module, not gated');
+console.log(`REFS modules=${mods.length} fields=${fieldKeys.length} fieldDist=${JSON.stringify(fieldDist)} researchDeeper=${research.length} booksPerField>=5 journalsPerField>=3`);
 
 console.log(`LAWS banks=${Object.keys(LAW_BANKS).length} bankLaws=${bankLaws} triple(symbolic=${symbolicChecked} numeric=${numericChecked} unit=${unitChecked})`);
 console.log(`LAWS per-module dist=${JSON.stringify(dist)} avg=${avg.toFixed(1)} max=${max} at50=${at50}/${mods.length} curatedDirectModules=${curated}`);

@@ -33,17 +33,17 @@ const edited = applyLawEdits(base, [{
   editor_username: 'omar', created_at: '2027-01-01T00:00:00Z',
 }]);
 ok(buildPdfBlocks(micro, 'laws', edited).map((b) => b.text).join('\n').includes('FORMULE-CORRIGEE-XYZ'), 'edited law in pdf');
-// Research references PDF (v2.9): research modules only
+// References PDF (v3.0): every module; research modules deeper.
 const research = mods.filter(isResearchModule);
 ok(research.length >= 150, `research modules=${research.length}`);
-for (const m of research.slice(0, 5)) {
+for (const m of mods) {
   const t = buildPdfBlocks(m, 'refs').map((b) => b.text).join('\n');
-  ok(t.includes('ملف مراجع البحث') && t.includes('كتب منهجية البحث') && t.includes('ASJP') && t.includes('APA'), `${m.name} refs pdf`);
-  ok(pdfFileName(m, 'refs').includes('مراجع البحث'), `${m.name} refs filename`);
-  ok(buildPdfBlocks(m, 'module').map((b) => b.text).join('\n').includes('مراجع البحث — كتب ومجلات PDF'), `${m.name} module pdf refs section`);
+  ok(t.includes('ملف مراجع وكتب وبحث') && t.includes('كتب ومراجع') && t.includes('ASJP') && t.includes('APA'), `${m.name} refs pdf`);
+  ok(pdfFileName(m, 'refs').includes('مراجع وكتب'), `${m.name} refs filename`);
+  ok(buildPdfBlocks(m, 'module').map((b) => b.text).join('\n').includes('مراجع وكتب وبحث'), `${m.name} module pdf refs section`);
 }
-const microT = buildPdfBlocks(micro, 'module').map((b) => b.text).join('\n');
-ok(!microT.includes('مراجع البحث — كتب ومجلات PDF'), 'non-research module pdf must not include refs');
-console.log(`PDF research-refs modules=${research.length}`);
+const microRefs = buildPdfBlocks(micro, 'refs').map((b) => b.text).join('\n');
+ok(microRefs.includes('الاقتصاد الجزئي') && microRefs.includes('Varian'), 'micro refs field books in pdf');
+console.log(`PDF refs-all modules=${mods.length} researchDeeper=${research.length}`);
 console.log(fails ? `PDF AUDIT FAILED fails=${fails}` : `PDF AUDIT OK modules=${mods.length} universityLinks=${UNIVERSITY_FILE_LINKS.length}`);
 process.exit(fails ? 1 : 0);

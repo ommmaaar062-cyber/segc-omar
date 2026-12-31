@@ -432,8 +432,9 @@ export const BOOKS_SEED = [
   link: '', seeded: true,
 }));
 
-// Research-type modules only (v2.9): منهجية/مذكرة/حلقة بحث/بحوث — these get
-// the «مراجع البحث — كتب ومجلات PDF» tab; other modules do not.
+// Research-type modules (v2.9): منهجية/مذكرة/حلقة بحث/بحوث — since v3.0
+// every module has «مراجع وكتب وبحث»; research modules keep the deeper
+// methodology set merged with their field bank.
 const RESEARCH_MODULE_RE = /منهجية البحث|تقنيات البحث والتوثيق|منهجية إعداد مذكرة|حلقة بحث|مذكرة التخرج|بحوث التسويق|بحوث السوق|بحوث العمليات/;
 export function isResearchModule(mod) {
   return RESEARCH_MODULE_RE.test(mod?.name || '');

@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'rea
 import readXlsxFile from 'read-excel-file';
 import {
   UNIVERSITIES, LEVELS, DEPARTMENTS, BRANCH_DEPARTMENTS, BOOKS_SEED, buildCatalog,
-  generateQuestions, moduleLessons, moduleChapters, isResearchModule,
+  generateQuestions, moduleLessons, moduleChapters,
 } from './catalog.js';
 import {
   loadDb, saveDb, uid, supabaseMode, supabase,
@@ -501,7 +501,7 @@ export default function App() {
             specialtiesOf={specialtiesOf} questionsOf={questionsOf} setNotice={setNotice} />
         )}
         <footer className="app-footer">
-          <span>SEGC v2.9.0 — المنصة الجامعية الرقمية، من مجموعة VISION &amp; ELITE DZ</span>
+          <span>SEGC v3.0.0 — المنصة الجامعية الرقمية، من مجموعة VISION &amp; ELITE DZ</span>
           <span className="app-footer-links">
             <button type="button" className="btn ghost small" onClick={() => go('about')}>
               <Icon name="info" size={15} /> {t(lang, 'about')}
@@ -1304,7 +1304,7 @@ function ModuleDetail({ mod, db, update, student, questionsOf, go, setTestModule
   const books = [...BOOKS_SEED, ...db.books].filter((b) => b.deptId === mod.deptId);
   const tabs = [
     ['overview', 'نظرة عامة'], ['lessons', 'محاضرات ومطبوعات خارجية'], ['series', 'سلاسل وحلولها PDF'], ['examspdf', 'امتحانات PDF من الجامعات'], ['laws', 'ملخص القوانين'],
-    ...(isResearchModule(mod) ? [['refs', 'مراجع البحث — كتب ومجلات PDF']] : []),
+    ['refs', 'مراجع وكتب وبحث'],
     ['summary', 'الملخصات'], ['files', 'ملفات PDF'],
     ['questions', 'بنك الأسئلة'], ['exercises', 'التمارين والحلول'], ['exams', 'الامتحانات السابقة'],
     ['books', 'الكتب والمراجع'], ['ai', 'مساعد الذكاء الاصطناعي'],
@@ -1345,7 +1345,7 @@ function ModuleDetail({ mod, db, update, student, questionsOf, go, setTestModule
           <p className="muted">
             مقياس {mod.name} لطلبة {levelName(mod.level)}، قسم {deptName(mod.deptId)}، تخصص {mod.specialty}،
             في السداسي {mod.semester}. فيه روابط مباشرة لمحاضرات ومطبوعات خارجية وملخص قوانين المقياس برموزه (يقدر أي طالب يعدلها)، وبنك أسئلة من {questions.length} سؤالاً
-            بأربعة خيارات وشرح لكل إجابة، وتمارين وحلول وامتحانات سابقة وكتب ومراجع.
+            بأربعة خيارات وشرح لكل إجابة، وتمارين وحلول وامتحانات سابقة، ومراجع وكتب وكل ما يتعلق بالبحث في مجاله مع ملف مراجع PDF.
           </p>
           <div className="row">
             <button className="btn" onClick={() => { setTestModule(mod); go('tests'); }}>ابدأ اختباراً في هذا المقياس</button>
@@ -1375,8 +1375,8 @@ function ModuleDetail({ mod, db, update, student, questionsOf, go, setTestModule
           <LawsTab mod={mod} student={student} setNotice={setNotice} />
         </Suspense>
       )}
-      {tab === 'refs' && isResearchModule(mod) && (
-        <Suspense fallback={<p className="muted">جارٍ تحميل مراجع البحث…</p>}><ResearchRefsTab mod={mod} setNotice={setNotice} /></Suspense>
+      {tab === 'refs' && (
+        <Suspense fallback={<p className="muted">جارٍ تحميل المراجع والكتب…</p>}><ResearchRefsTab mod={mod} setNotice={setNotice} /></Suspense>
       )}
       {tab === 'summary' && (
         <div className="card">

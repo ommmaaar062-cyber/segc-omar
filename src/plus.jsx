@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { DEPARTMENTS, LEVELS } from './catalog.js';
-import { lectureTopics } from './lectures-core.js';
+import { lectureTopics, moduleLaws } from './lectures-core.js';
 import { uid, supabaseMode } from './store.js';
 import { Icon, IconTile } from './icons.jsx';
 import {
@@ -394,7 +394,7 @@ export function SearchPage({ modules, shared, summaries, initialQuery, openModul
   const [q, setQ] = useState(initialQuery || '');
   const query = q.trim();
   const results = useMemo(() => {
-    if (query.length < 2) return { mods: [], shares: [], sums: [], lectures: [] };
+    if (query.length < 2) return { mods: [], shares: [], sums: [], lectures: [], laws: [] };
     return {
       mods: modules.filter((m) => matchesQuery(query, m.name, m.specialty, deptName(m.deptId), m.level, m.semester)).slice(0, 12),
       shares: (shared?.items || []).filter((i) =>
@@ -404,18 +404,30 @@ export function SearchPage({ modules, shared, summaries, initialQuery, openModul
       lectures: modules.flatMap((m) => lectureTopics(m)
         .map((topic, i) => ({ mod: m, topic, number: i + 1 }))
         .filter((x) => matchesQuery(query, x.topic, m.name))).slice(0, 12),
+      laws: (() => {
+        const seen = new Set(); const out = [];
+        for (const m of modules) {
+          for (const law of moduleLaws(m).laws) {
+            const k = `${law.name}|${law.formula}`;
+            if (seen.has(k)) continue;
+            if (matchesQuery(query, law.name, law.formula, law.symbols)) { seen.add(k); out.push({ mod: m, law }); }
+            if (out.length >= 12) return out;
+          }
+        }
+        return out;
+      })(),
     };
   }, [query, modules, shared, summaries]);
-  const total = results.mods.length + results.shares.length + results.sums.length + results.lectures.length;
+  const total = results.mods.length + results.shares.length + results.sums.length + results.lectures.length + results.laws.length;
 
   return (
     <>
       <PageHead icon="search" tone="sky" title="البحث الشامل"
-        desc="ابحث مرة واحدة في المقاييس والمحاضرات العشر لكل مقياس، وملفات ودروس الطلبة، وملخصاتك المنظمة." />
+        desc="ابحث مرة واحدة في المقاييس والمحاضرات والقوانين ورموزها، وملفات ودروس الطلبة، وملخصاتك المنظمة." />
       <div className="search-box">
         <Icon name="search" size={20} />
         <input autoFocus value={q} onChange={(e) => setQ(e.target.value)}
-          placeholder="مثال: محاسبة مالية، اقتصاد جزئي، ملخص التسويق…" aria-label="البحث الشامل" />
+          placeholder="مثال: محاسبة مالية، VAN، TVA، نقطة التعادل…" aria-label="البحث الشامل" />
         {q && (
           <button className="btn ghost small" aria-label="مسح البحث" onClick={() => setQ('')}>
             <Icon name="x" size={16} />
@@ -460,6 +472,23 @@ export function SearchPage({ modules, shared, summaries, initialQuery, openModul
                 <h3>{x.topic}</h3>
                 <p className="muted">{x.mod.name} • {x.mod.specialty}</p>
                 <button className="btn small" onClick={() => openModule(x.mod)}>فتح المقياس والمحاضرات</button>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      {results.laws.length > 0 && (
+        <>
+          <h2 className="icon-title"><IconTile name="calculator" tone="amber" size={38} /> القوانين والرموز ({results.laws.length})</h2>
+          <div className="grid">
+            {results.laws.map((x) => (
+              <div className="card" key={`${x.law.name}-${x.mod.id}`}>
+                <span className="chip">{x.mod.name}</span><span className="chip">{x.mod.semester}</span>
+                <h3>{x.law.name}</h3>
+                <p dir="auto" style={{ fontWeight: 700 }}>{x.law.formula}</p>
+                <p className="muted">الرموز: {x.law.symbols}</p>
+                <button className="btn small" onClick={() => openModule(x.mod)}>فتح المقياس وملخص قوانينه</button>
               </div>
             ))}
           </div>

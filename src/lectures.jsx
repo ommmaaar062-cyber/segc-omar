@@ -41,14 +41,15 @@ export function SourcesBlock() {
 export function LawsTab({ mod, setNotice }) {
   const laws = useMemo(() => moduleLaws(mod), [mod]);
   const [q, setQ] = useState('');
-  const shown = laws.laws.filter((x) => !q || `${x.name} ${x.formula}`.includes(q));
-  const text = `${laws.title}\n${laws.note}\n${laws.laws.map((x) => `- ${x.name}: ${x.formula} (${x.symbols}) مثال: ${x.example}`).join('\n')}`;
+  const shown = laws.laws.filter((x) => !q || `${x.name} ${x.formula} ${x.symbols} ${x.example}`.toLowerCase().includes(q.toLowerCase()));
+  const glossaryText = laws.glossary.map((g) => `${g.symbol}: ${g.meaning}`).join('\n');
+  const text = `${laws.title} (${laws.count} قانونًا/قاعدة)\n${laws.note}\n\nمعاني الرموز:\n${glossaryText}\n\nالقوانين:\n${laws.laws.map((x, i) => `${i + 1}. ${x.name}: ${x.formula} (${x.symbols}) مثال: ${x.example}`).join('\n')}\n\nالمصادر:\n${CURRICULUM_SOURCES.map(([name, url]) => `- ${name}${url ? ' — ' + url : ''}`).join('\n')}`;
   return (
     <>
       <div className="card">
-        <h3>{laws.title}</h3>
+        <h3>{laws.title} <span className="chip">{laws.count} قانونًا/قاعدة</span></h3>
         <p className="muted">{laws.note}</p>
-        <input placeholder="ابحث في القوانين…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="بحث في القوانين" />
+        <input placeholder="ابحث في القوانين أو الرموز (مثال: VAN، TVA، σ)…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="بحث في القوانين والرموز" />
         <div className="row" style={{ marginTop: 10 }}>
           <button className="btn small" onClick={() => { navigator.clipboard?.writeText(text); setNotice?.('نُسخ ملخص القوانين.'); }}>نسخ الملخص</button>
           <button className="btn secondary small" onClick={() => printText(laws.title, text)}>طباعة / PDF</button>
@@ -56,10 +57,20 @@ export function LawsTab({ mod, setNotice }) {
           <ReadButton text={() => text} />
         </div>
       </div>
+      <div className="card" style={{ marginTop: 14 }}>
+        <h3>معاني الرموز</h3>
+        <p className="muted">كل رمز مستعمل في قوانين هذا المقياس ومعناه، قبل القوانين كما في محاضرات الجامعات الجزائرية.</p>
+        {!laws.glossary.length && <p className="muted">قوانين هذا المقياس قواعد نوعية بلا رموز رياضية.</p>}
+        <div className="grid">
+          {laws.glossary.filter((g) => !q || `${g.symbol} ${g.meaning}`.toLowerCase().includes(q.toLowerCase())).map((g) => (
+            <p key={g.symbol} style={{ margin: '4px 0' }}><strong dir="auto">{g.symbol}</strong> : {g.meaning}</p>
+          ))}
+        </div>
+      </div>
       <div className="grid" style={{ marginTop: 14 }}>
-        {shown.map((x) => (
+        {shown.map((x, i) => (
           <div className="card" key={x.name}>
-            <h3>{x.name}</h3>
+            <h3>{i + 1}. {x.name}</h3>
             <p dir="auto" style={{ fontWeight: 700 }}>{x.formula}</p>
             <p className="muted">الرموز: {x.symbols}</p>
             <p className="muted">مثال: {x.example}</p>

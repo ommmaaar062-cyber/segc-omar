@@ -1,37 +1,118 @@
-// Lecture audit: every module exactly 10 lectures + non-empty laws summary,
-// core topic progressions hand-written, sample formulas correct.
+// SEGC v2.3 deep audit — triple verification of laws + lectures completeness.
+// 1) Symbolic: formula present, symbols defined, glossary covers every symbol,
+//    at least one defined symbol appears in the formula (quantitative banks).
+// 2) Numeric: every calc expression is recomputed and compared to expect.
+// 3) Dimension: every law carries a unit/dimension label.
+// Plus: every semester complete (modules × 10 lectures, no gaps/duplicates),
+// laws counts honest (toward 50, never padded), specialty structure intact.
 import { buildCatalog } from '../src/catalog.js';
-import { moduleLectures, moduleLaws, lectureTopics, CORE_TOPICS, CURRICULUM_SOURCES } from '../src/lectures-core.js';
+import {
+  moduleLectures, moduleLaws, lectureTopics, CORE_TOPICS, CURRICULUM_SOURCES, LAW_BANKS, parseSymbols,
+} from '../src/lectures-core.js';
 
 let fails = 0;
-const ok = (cond, msg) => { if (!cond) { fails++; console.log('FAIL', msg); } };
+const ok = (cond, msg) => { if (!cond) { fails++; if (fails <= 30) console.log('FAIL', msg); } };
 const mods = buildCatalog();
 ok(mods.length === 1414, `modules=${mods.length}`);
-let totalLectures = 0;
+
+// ---- Bank-level triple verification ----
+let bankLaws = 0; let numericChecked = 0; let symbolicChecked = 0; let unitChecked = 0;
+for (const [bank, entries] of Object.entries(LAW_BANKS)) {
+  ok(new Set(entries.map((x) => x[0])).size === entries.length, `${bank} duplicate law names`);
+  for (const [name, formula, symbols, example, calc, expect, unit] of entries) {
+    bankLaws++;
+    ok(name && formula && symbols && example, `${bank}/${name} incomplete`);
+    // 1 symbolic
+    const parsed = parseSymbols(symbols);
+    if (bank !== 'law' && bank !== 'language' && !symbols.startsWith('—')) {
+      ok(parsed.length >= 1, `${bank}/${name} no symbols defined`);
+      ok(parsed.some((p) => formula.includes(p.symbol)), `${bank}/${name} no defined symbol in formula`);
+      symbolicChecked++;
+    }
+    // 2 numeric recompute
+    if (calc != null) {
+      let result = NaN;
+      try { result = Function(`"use strict"; return (${calc});`)(); } catch { /* counted below */ }
+      ok(Number.isFinite(result) && Math.abs(result - expect) <= Math.max(0.011, Math.abs(expect) * 0.001),
+        `${bank}/${name} calc ${calc} = ${result} != ${expect}`);
+      numericChecked++;
+    }
+    // 3 dimension
+    ok(typeof unit === 'string' && unit.length > 0, `${bank}/${name} missing unit`);
+    unitChecked++;
+  }
+}
+
+// ---- Per-module laws: counts, glossary coverage, honest cap ----
+const dist = {}; let sum = 0; let at50 = 0; let max = 0;
 for (const m of mods) {
+  const laws = moduleLaws(m);
+  dist[laws.count] = (dist[laws.count] || 0) + 1;
+  sum += laws.count; max = Math.max(max, laws.count);
+  if (laws.count >= 50) at50++;
+  ok(laws.count >= 20 && laws.count <= 50, `${m.name} laws=${laws.count}`);
+  ok(laws.count === laws.laws.length, `${m.name} count mismatch`);
+  ok(new Set(laws.laws.map((x) => x.name)).size === laws.laws.length, `${m.name} duplicate laws`);
+  ok(laws.title.includes(m.semester), `${m.name} laws semester`);
+  const glossarySymbols = new Set(laws.glossary.map((g) => g.symbol));
+  for (const law of laws.laws) {
+    for (const p of parseSymbols(law.symbols)) {
+      ok(glossarySymbols.has(p.symbol), `${m.name} glossary missing ${p.symbol}`);
+    }
+  }
+  if (laws.bankKey !== 'law') ok(laws.glossary.length >= 10, `${m.name} glossary too small ${laws.glossary.length}`);
+}
+const avg = sum / mods.length;
+ok(max === 50, `max laws=${max}`);
+ok(at50 >= 900, `modules at 50 = ${at50}`);
+ok(avg >= 40, `avg laws=${avg}`);
+
+// ---- Lectures completeness per semester/specialty ----
+let totalLectures = 0;
+const groups = new Map();
+for (const m of mods) {
+  const key = `${m.level}/${m.semester}/${m.specialty}`;
+  groups.set(key, [...(groups.get(key) || []), m]);
   const ls = moduleLectures(m);
   totalLectures += ls.length;
   ok(ls.length === 10, `${m.name} lectures=${ls.length}`);
   ok(new Set(ls.map((l) => l.title)).size === 10, `${m.name} duplicate lecture titles`);
-  ok(ls.every((l) => l.objectives.length && l.sections.length >= 4 && l.keyPoints.length && l.reviewQuestions.length), `${m.name} empty lecture section`);
-  const laws = moduleLaws(m);
-  ok(laws.laws.length >= 3 && laws.laws.every((x) => x.name && x.formula && x.symbols && x.example), `${m.name} laws incomplete`);
-  ok(laws.title.includes(m.semester), `${m.name} laws semester`);
+  ok(ls.every((l) => l.objectives.length && l.sections.length >= 5 && l.keyPoints.length && l.reviewQuestions.length),
+    `${m.name} empty lecture section`);
+  ok(ls.every((l) => l.sections.some((s) => s.heading.includes('قانون مرتبط'))), `${m.name} lecture without linked law`);
 }
 ok(totalLectures === 14140, `totalLectures=${totalLectures}`);
-// Core modules use hand-written progressions
+for (const [key, list] of groups) {
+  const [level, , specialty] = key.split('/');
+  const expected = level === '1L' ? 9 : level === '2L' ? 8 : 6;
+  ok(list.length === expected, `${key} modules=${list.length} expected ${expected} (${specialty})`);
+}
+// 37 specialties × 36 modules (3L/M1/M2 × 6 semesters × 6)
+const specCounts = {};
+for (const m of mods) if (!['جذع مشترك'].includes(m.specialty) && !m.specialty.startsWith('مسار')) {
+  specCounts[m.specialty] = (specCounts[m.specialty] || 0) + 1;
+}
+ok(Object.keys(specCounts).length === 37, `specialties=${Object.keys(specCounts).length}`);
+ok(Object.values(specCounts).every((n) => n === 36), 'specialty module counts != 36');
+
+// ---- Core progressions + sample standard formulas ----
 for (const name of ['اقتصاد جزئي 01', 'محاسبة مالية 01', 'إحصاء 01', 'اقتصاد كلي 02', 'جباية المؤسسة 01']) {
   ok(CORE_TOPICS[name]?.length === 10, `core topics ${name}`);
 }
 const micro = mods.find((m) => m.name === 'اقتصاد جزئي 01');
 ok(lectureTopics(micro)[3].includes('توازن السوق'), 'micro lecture 4 = market equilibrium');
-// Sample formulas correct
-const acct = moduleLaws(mods.find((m) => m.name === 'محاسبة التسيير'));
-ok(acct.laws.some((x) => x.name.includes('نقطة التعادل') && x.formula.includes('التكاليف الثابتة')), 'break-even formula');
-const stats = moduleLaws(mods.find((m) => m.name === 'إحصاء 01'));
-ok(stats.laws.some((x) => x.name === 'المتوسط الحسابي' && x.formula.includes('Σxi / n')), 'mean formula');
-const fin = moduleLaws(mods.find((m) => m.name === 'رياضيات مالية'));
-ok(fin.laws.some((x) => x.name === 'القيمة الحالية' && x.formula.includes('(1 + i)ⁿ')), 'present value formula');
-ok(CURRICULUM_SOURCES.length >= 10 && CURRICULUM_SOURCES.some(([, u]) => u.includes('univ-alger3')), 'sources list');
-console.log(fails ? `LECTURES AUDIT FAILED (${fails})` : `LECTURES AUDIT OK modules=${mods.length} lectures=${totalLectures} (10/module) laws=all non-empty`);
+const findLaw = (modName, lawPart) => moduleLaws(mods.find((m) => m.name === modName)).laws.find((x) => x.name.includes(lawPart));
+ok(findLaw('محاسبة التسيير', 'عتبة المردودية'), 'break-even law present');
+ok(findLaw('إحصاء 01', 'المتوسط الحسابي')?.formula.includes('Σ'), 'mean formula');
+ok(findLaw('رياضيات مالية', 'القيمة الحالية'), 'present value law');
+ok(findLaw('رياضيات مالية', 'صافي القيمة الحالية'), 'VAN law');
+ok(findLaw('جباية المؤسسة 01', 'الرسم على القيمة المضافة'), 'TVA law');
+ok(findLaw('إدارة الموارد البشرية', 'دوران العمالة'), 'HR turnover law');
+ok(CURRICULUM_SOURCES.length >= 12 && CURRICULUM_SOURCES.some(([, u]) => u.includes('univ-alger3')), 'sources list');
+ok(CURRICULUM_SOURCES.some(([n]) => n.includes('SCF')), 'SCF reference');
+ok(CURRICULUM_SOURCES.some(([n]) => n.includes('قوانين المالية')), 'finance law reference');
+
+console.log(`LAWS banks=${Object.keys(LAW_BANKS).length} bankLaws=${bankLaws} triple(symbolic=${symbolicChecked} numeric=${numericChecked} unit=${unitChecked})`);
+console.log(`LAWS per-module dist=${JSON.stringify(dist)} avg=${avg.toFixed(1)} max=${max} at50=${at50}/${mods.length}`);
+console.log(fails ? `LECTURES/LAWS AUDIT FAILED (${fails})` : `LECTURES/LAWS AUDIT OK modules=${mods.length} lectures=${totalLectures} semesters-complete glossary-covered`);
 process.exit(fails ? 1 : 0);

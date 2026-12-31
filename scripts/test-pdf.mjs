@@ -1,6 +1,6 @@
 // SEGC v2.6 PDF model audit: module PDF = laws (glossary first) + external
 // lecture/مطبوعة links + sources; laws-only variant; edited laws flow in.
-import { buildCatalog } from '../src/catalog.js';
+import { buildCatalog, isResearchModule } from '../src/catalog.js';
 import { buildPdfBlocks, pdfFileName } from '../src/pdf-export.js';
 import { UNIVERSITY_FILE_LINKS, moduleLaws } from '../src/lectures-core.js';
 import { applyLawEdits, lawKeyOf } from '../src/law-edits.js';
@@ -33,5 +33,17 @@ const edited = applyLawEdits(base, [{
   editor_username: 'omar', created_at: '2027-01-01T00:00:00Z',
 }]);
 ok(buildPdfBlocks(micro, 'laws', edited).map((b) => b.text).join('\n').includes('FORMULE-CORRIGEE-XYZ'), 'edited law in pdf');
+// Research references PDF (v2.9): research modules only
+const research = mods.filter(isResearchModule);
+ok(research.length >= 150, `research modules=${research.length}`);
+for (const m of research.slice(0, 5)) {
+  const t = buildPdfBlocks(m, 'refs').map((b) => b.text).join('\n');
+  ok(t.includes('ملف مراجع البحث') && t.includes('كتب منهجية البحث') && t.includes('ASJP') && t.includes('APA'), `${m.name} refs pdf`);
+  ok(pdfFileName(m, 'refs').includes('مراجع البحث'), `${m.name} refs filename`);
+  ok(buildPdfBlocks(m, 'module').map((b) => b.text).join('\n').includes('مراجع البحث — كتب ومجلات PDF'), `${m.name} module pdf refs section`);
+}
+const microT = buildPdfBlocks(micro, 'module').map((b) => b.text).join('\n');
+ok(!microT.includes('مراجع البحث — كتب ومجلات PDF'), 'non-research module pdf must not include refs');
+console.log(`PDF research-refs modules=${research.length}`);
 console.log(fails ? `PDF AUDIT FAILED fails=${fails}` : `PDF AUDIT OK modules=${mods.length} universityLinks=${UNIVERSITY_FILE_LINKS.length}`);
 process.exit(fails ? 1 : 0);

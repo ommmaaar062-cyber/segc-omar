@@ -5,6 +5,7 @@
 // reversed), so canvas rendering is the verified-correct method here.
 import {
   moduleLaws, moduleExternalLinks, lawPolycopieLinks, moduleSeriesLinks, moduleExamLinks,
+  isResearchModule, moduleResearchRefs, RESEARCH_REFS_NOTE, APA_EXAMPLES,
   CURRICULUM_SOURCES, UNIVERSITY_FILE_LINKS, LECTURES_NOTE,
 } from './lectures-core.js';
 
@@ -36,9 +37,35 @@ const lawsBlocks = (mod, lawsOverride = null) => {
   ];
 };
 
-// kind: 'module' (laws + external links + sources) | 'laws'
+const researchRefsBlocks = (mod) => {
+  const refs = moduleResearchRefs(mod);
+  return [
+    { type: 'h1', text: 'مراجع البحث — كتب ومجلات PDF' },
+    { type: 'p', text: RESEARCH_REFS_NOTE },
+    { type: 'h2', text: 'كتب منهجية البحث' },
+    ...refs.books.map((b) => ({ type: 'bullet', text: `${b.author} — ${b.title}. ${b.detail} — بحث عن الكتاب: ${b.url}` })),
+    { type: 'h2', text: 'مجلات علمية جزائرية محكمة — ASJP' },
+    ...refs.journals.map((j) => ({ type: 'bullet', text: `${j.label} (${j.field}) — ${j.url}` })),
+    { type: 'h2', text: 'مطبوعات منهجية البحث PDF — روابط مباشرة' },
+    ...refs.direct.map((l) => ({ type: 'bullet', text: `${l.label} — ${l.url}` })),
+    { type: 'h2', text: 'روابط بحث موجهة باسم المقياس والتخصص' },
+    ...refs.searches.map((l) => ({ type: 'bullet', text: `${l.label} — ${l.url}` })),
+    { type: 'h2', text: 'أمثلة التوثيق بأسلوب APA' },
+    ...APA_EXAMPLES.map((x) => ({ type: 'bullet', text: x })),
+  ];
+};
+
+// kind: 'module' (laws + external links + sources) | 'laws' | 'refs' (research modules only)
 export function buildPdfBlocks(mod, kind = 'module', lawsOverride = null) {
   const meta = `${mod.level} — السداسي ${mod.semester} — ${mod.specialty}`;
+  if (kind === 'refs') {
+    return [
+      { type: 'title', text: `ملف مراجع البحث — ${mod.name}` },
+      { type: 'small', text: `${meta} — كتب ومجلات وروابط PDF — SEGC` },
+      ...researchRefsBlocks(mod).slice(1),
+      ...sourcesBlocks(),
+    ];
+  }
   if (kind === 'laws') {
     return [
       { type: 'title', text: `ملخص قوانين ${mod.name}` },
@@ -60,6 +87,7 @@ export function buildPdfBlocks(mod, kind = 'module', lawsOverride = null) {
     ...moduleSeriesLinks(mod).map((l) => ({ type: 'bullet', text: `${l.label} — ${l.url}` })),
     { type: 'h1', text: 'امتحانات PDF من الجامعات' },
     ...moduleExamLinks(mod).map((l) => ({ type: 'bullet', text: `${l.label} — ${l.url}` })),
+    ...(isResearchModule(mod) ? researchRefsBlocks(mod) : []),
     ...sourcesBlocks(),
   ];
 }
@@ -67,6 +95,7 @@ export function buildPdfBlocks(mod, kind = 'module', lawsOverride = null) {
 export function pdfFileName(mod, kind = 'module') {
   const clean = (s) => String(s).replace(/[\\/:*?"<>|]/g, ' ').trim();
   if (kind === 'laws') return clean(`قوانين ${mod.name}`) + '.pdf';
+  if (kind === 'refs') return clean(`مراجع البحث ${mod.name}`) + '.pdf';
   return clean(`قوانين وروابط ${mod.name}`) + '.pdf';
 }
 

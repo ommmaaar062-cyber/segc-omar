@@ -3,6 +3,7 @@ import { Icon } from './icons.jsx';
 import { ReadButton } from './tools.jsx';
 import {
   moduleLaws, moduleExternalLinks, lawPolycopieLinks, moduleSeriesLinks, moduleExamLinks, SERIES_NOTE, EXAMS_NOTE,
+  moduleResearchRefs, RESEARCH_REFS_NOTE, APA_EXAMPLES,
   CURRICULUM_SOURCES, UNIVERSITY_FILE_LINKS, UNIVERSITY_FILES_NOTE, LECTURES_NOTE,
 } from './lectures-core.js';
 import {
@@ -289,4 +290,47 @@ export function ExamsPdfTab({ mod, setNotice }) {
     <div className="card"><h3>امتحانات PDF من الجامعات — {mod.name}</h3><p className="muted">{EXAMS_NOTE}</p>
     <div className="row" style={{marginTop:10}}><PdfButton mod={mod} kind="module" setNotice={setNotice} label="تحميل روابط المقياس والقوانين PDF" /></div></div>
     <LinkButtons links={links} /><SourcesBlock /></>);
+}
+
+// «مراجع البحث — كتب ومجلات PDF»: research modules only (v2.9).
+export function ResearchRefsTab({ mod, setNotice }) {
+  const refs = useMemo(() => moduleResearchRefs(mod), [mod]);
+  return (<>
+    <div className="card"><h3>مراجع البحث — كتب ومجلات PDF — {mod.name}</h3><p className="muted">{RESEARCH_REFS_NOTE}</p>
+    <div className="row" style={{marginTop:10}}><PdfButton mod={mod} kind="refs" setNotice={setNotice} label="تحميل ملف المراجع PDF" /></div></div>
+
+    <div className="card" style={{marginTop:14}}><h3>كتب منهجية البحث</h3>
+      <div className="grid" style={{marginTop:12}}>
+        {refs.books.map((b) => (
+          <div className="card" key={b.title}><h3>{b.title}</h3>
+            <p className="muted">{b.author}<br />{b.detail}</p>
+            <p style={{marginTop:8}}><a className="btn small" href={b.url} target="_blank" rel="noreferrer"><Icon name="arrow-up-right" size={15} /> ابحث عن الكتاب PDF</a></p>
+          </div>
+        ))}
+      </div>
+    </div>
+
+    <div className="card" style={{marginTop:14}}><h3>مجلات علمية جزائرية محكمة — ASJP</h3>
+      <ul>
+        {refs.journals.map((j) => (
+          <li key={j.url}><a href={j.url} target="_blank" rel="noreferrer">{j.label}</a> <span className="chip">{j.field}</span></li>
+        ))}
+      </ul>
+    </div>
+
+    <div className="card" style={{marginTop:14}}><h3>مطبوعات منهجية البحث PDF — روابط مباشرة</h3>
+      <ul>
+        {refs.direct.map((l) => (
+          <li key={l.url}><a href={l.url} target="_blank" rel="noreferrer">{l.label}</a><span className="chip green">رابط مباشر PDF</span></li>
+        ))}
+      </ul>
+    </div>
+
+    <div className="card" style={{marginTop:14}}><h3>روابط بحث موجهة باسم المقياس والتخصص</h3></div>
+    <LinkButtons links={refs.searches} />
+
+    <div className="card" style={{marginTop:14}}><h3>أمثلة التوثيق بأسلوب APA</h3>
+      <ul>{APA_EXAMPLES.map((x) => <li key={x}>{x}</li>)}</ul>
+    </div>
+    <SourcesBlock /></>);
 }

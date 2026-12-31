@@ -431,3 +431,10 @@ export const BOOKS_SEED = [
   description: `مرجع معروف في ${DEPARTMENTS.find((d) => d.id === deptId)?.name || ''}، يفيد طلبة هذا القسم في فهم الأسس النظرية والتطبيقات.`,
   link: '', seeded: true,
 }));
+
+// Research-type modules only (v2.9): منهجية/مذكرة/حلقة بحث/بحوث — these get
+// the «مراجع البحث — كتب ومجلات PDF» tab; other modules do not.
+const RESEARCH_MODULE_RE = /منهجية البحث|تقنيات البحث والتوثيق|منهجية إعداد مذكرة|حلقة بحث|مذكرة التخرج|بحوث التسويق|بحوث السوق|بحوث العمليات/;
+export function isResearchModule(mod) {
+  return RESEARCH_MODULE_RE.test(mod?.name || '');
+}

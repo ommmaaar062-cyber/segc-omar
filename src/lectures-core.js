@@ -162,3 +162,65 @@ export function moduleExamLinks(mod) {
     { label: `Examen ${n} corrigé — مواضيع بالفرنسية`, url: google(`filetype:pdf examen corrigé ${n} université Algérie`), kind: 'pdf' },
   ];
 }
+
+// ---- مراجع البحث: كتب ومجلات PDF (v2.9) — مقاييس البحوث فقط ----
+// Omar: «زيد ملف يكون فيه مراجع كتب ومجلات روابط في مقاييس تاع بحوث فقط يكون pdf»
+// Only research-type modules get the «مراجع البحث — كتب ومجلات PDF» tab.
+export const RESEARCH_REFS_NOTE = 'ملف مراجع البحث: كتب منهجية موثقة ومجلات علمية جزائرية محكمة (منصة ASJP) ومطبوعات جامعية PDF، زيادة على روابط بحث موجهة باسم المقياس والتخصص. الكتب والمجلات والمطبوعات ملك لمؤلفيها وناشريها؛ نربط لصفحاتها الرسمية ولا نعيد نشرها، وتحقّق من أستاذك في أسلوب التوثيق المطلوب في جامعتك.';
+export { isResearchModule } from './catalog.js';
+// Curated methodology books: author/title verified; year/publisher only where
+// verified by search (أنجرس 2006 دار القصبة؛ دليو 2021 جامعة الجزائر 3).
+export const RESEARCH_BOOKS = [
+  ['موريس أنجرس', 'منهجية البحث العلمي في العلوم الإنسانية: تدريبات عملية', 'ترجمة بوزيد صحراوي وكمال بوشرف وسعيد سبعون، إشراف مصطفى ماضي — دار القصبة، الجزائر 2006'],
+  ['فضيل دليو', 'مدخل إلى منهجية البحث العلمي', 'جامعة الجزائر 3 — طبعة إلكترونية مفتوحة 2021'],
+  ['عامر مصباح', 'منهجية البحث في العلوم السياسية والإعلام', 'ديوان المطبوعات الجامعية، الجزائر'],
+  ['محمد عبيدات وآخرون', 'منهجية البحث العلمي: القواعد والمراحل والتطبيقات', 'مرجع عربي في خطوات البحث وأدواته'],
+  ['جون كريسويل (John W. Creswell)', 'تصميم البحث: المنهج الكيفي والكمي والمختلط (Research Design)', 'مرجع عالمي في تصميم البحوث الكمية والكيفية والمختلطة'],
+  ['Saunders, Lewis & Thornhill', 'Research Methods for Business Students', 'مرجع منهجية البحث في إدارة الأعمال والتسيير'],
+  ['Thiétart et al.', 'Méthodes de recherche en management', 'مرجع فرنسي في منهجية البحث في التسيير'],
+  ['Quivy & Van Campenhoudt', 'Manuel de recherche en sciences sociales', 'مرجع فرنسي في منهجية البحث في العلوم الاجتماعية'],
+];
+// Algerian peer-reviewed journals on ASJP (ids verified live, HTTP 200).
+export const RESEARCH_JOURNALS = [
+  ['المنصة الجزائرية للمجلات العلمية ASJP — كل المجلات', 'https://www.asjp.cerist.dz/', 'منصة وطنية للمجلات العلمية الجزائرية المحكمة'],
+  ['مجلة العلوم الاقتصادية وعلوم التسيير — جامعة سطيف 1', 'https://www.asjp.cerist.dz/en/PresentationRevue/63', 'اقتصاد وتسيير'],
+  ['مجلة علوم الاقتصاد والتسيير والتجارة (معهد العلوم الاقتصادية) — جامعة الجزائر 3', 'https://www.asjp.cerist.dz/en/PresentationRevue/258', 'اقتصاد وتسيير وتجارة'],
+  ['مجلة الباحث الاقتصادي — جامعة سكيكدة', 'https://www.asjp.cerist.dz/en/PresentationRevue/85', 'اقتصاد وعلوم إدارية وتسويق ومحاسبة'],
+  ['مجلة اقتصاد المال والأعمال — المركز الجامعي ميلة', 'https://www.asjp.cerist.dz/en/PresentationRevue/109', 'مالية ومحاسبة وتسويق وإدارة أعمال'],
+  ['مجلة الدراسات المالية والمحاسبية والإدارية — جامعة أم البواقي', 'https://www.asjp.cerist.dz/en/PresentationRevue/58', 'مالية ومحاسبة وإدارة'],
+  ['المجلة الجزائرية للدراسات المحاسبية والمالية — جامعة ورقلة', 'https://www.asjp.cerist.dz/en/PresentationRevue/328', 'محاسبة ومالية'],
+  ['مجلة العلوم الاقتصادية — جامعة سيدي بلعباس', 'https://www.asjp.cerist.dz/en/PresentationRevue/341', 'اقتصاد وتسيير وتسويق'],
+];
+// Direct university مطبوعات منهجية البحث PDF verified live (HTTP 200).
+export const RESEARCH_DIRECT_PDFS = [
+  ['مطبوعة بيداغوجية في منهجية البحث العلمي — جامعة الجزائر 3 (PDF)', 'https://dspace.univ-alger3.dz/jspui/bitstream/123456789/10748/3/%d8%a7%d9%84%d9%85%d8%b7%d8%a8%d9%88%d8%b9%d8%a9%20%d8%a7%d9%84%d8%a8%d9%8a%d8%af%d8%a7%d8%ba%d9%88%d8%ac%d9%8a%d8%a9%20%d9%84%d9%84%d8%af%d9%83%d8%aa%d9%88%d8%b1%d9%82%d8%a7%d8%b3%d9%85%20%d8%a7%d9%84%d9%86%d8%b3%d8%ae%d8%a9%20%d8%a7%d9%84%d8%a7%d8%ae%d9%8a%d8%b1%d8%a9..pdf'],
+  ['مطبوعة منهجية البحث في العلوم السياسية — جامعة الجزائر 3 (PDF)', 'http://dspace.univ-alger3.dz/jspui/bitstream/123456789/6428/1/%D9%85%D8%B7.419.pdf'],
+];
+export const APA_EXAMPLES = [
+  'كتاب: أنجرس، م. (2006). منهجية البحث العلمي في العلوم الإنسانية: تدريبات عملية (ترجمة ب. صحراوي وآخرين). دار القصبة.',
+  'مقال في مجلة: اسم المؤلف. (السنة). عنوان المقال. اسم المجلة، المجلد(العدد)، الصفحات. رابط ASJP للمقال.',
+  'مذكرة تخرج: اسم الطالب. (السنة). عنوان المذكرة [مذكرة ماستر، اسم الجامعة]. مستودع الجامعة الرقمي.',
+  'موقع إلكتروني: اسم الجهة. (السنة). عنوان الصفحة. الرابط',
+  'داخل النص: (أنجرس، 2006) أو أنجرس (2006)؛ وعند ثلاثة مؤلفين فأكثر: (عبيدات وآخرون، السنة).',
+];
+export function moduleResearchRefs(mod) {
+  const n = mod.name;
+  const spec = mod.specialty || '';
+  return {
+    books: RESEARCH_BOOKS.map(([author, title, detail]) => ({
+      author, title, detail,
+      url: google(`كتاب ${title} ${author} pdf`),
+      kind: 'book',
+    })),
+    journals: RESEARCH_JOURNALS.map(([label, url, field]) => ({ label, url, field, kind: 'journal' })),
+    direct: RESEARCH_DIRECT_PDFS.map(([label, url]) => ({ label, url, kind: 'direct' })),
+    searches: [
+      { label: 'كتاب منهجية البحث العلمي PDF', url: google('filetype:pdf كتاب منهجية البحث العلمي'), kind: 'pdf' },
+      { label: `مطبوعة ${n} PDF من الجامعات الجزائرية`, url: google(`filetype:pdf مطبوعة ${n} جامعة site:dz`), kind: 'uni' },
+      { label: `مقالات ${spec} في مجلات ASJP`, url: google(`site:asjp.cerist.dz ${spec}`), kind: 'asjp' },
+      { label: `مذكرات تخرج في ${spec} PDF`, url: google(`filetype:pdf مذكرة تخرج ${spec} جامعة site:dz`), kind: 'pdf' },
+      { label: `بحوث ومقالات في ${n} — Google Scholar`, url: `https://scholar.google.com/scholar?q=${enc(n + ' ' + spec)}`, kind: 'scholar' },
+      { label: 'دليل إعداد مذكرة التخرج PDF', url: google('filetype:pdf دليل إعداد مذكرة التخرج جامعة الجزائر'), kind: 'pdf' },
+    ],
+  };
+}

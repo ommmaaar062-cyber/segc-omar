@@ -1,10 +1,11 @@
 // SEGC v2.6 audit — laws triple verification + external links for every
 // module (built-in 20 lectures removed) + community law-edit overlay logic.
 import { readFileSync } from 'node:fs';
-import { buildCatalog } from '../src/catalog.js';
+import { buildCatalog, isResearchModule } from '../src/catalog.js';
 import {
   moduleLaws, moduleExternalLinks, lawPolycopieLinks, moduleSeriesLinks, moduleExamLinks,
   CURRICULUM_SOURCES, LAW_BANKS, parseSymbols,
+  moduleResearchRefs, RESEARCH_BOOKS, RESEARCH_JOURNALS, RESEARCH_DIRECT_PDFS, APA_EXAMPLES,
 } from '../src/lectures-core.js';
 import { applyLawEdits, validateLawPayload, lawKeyOf, symbolKeyOf } from '../src/law-edits.js';
 
@@ -105,6 +106,25 @@ let threw = false;
 try { validateLawPayload('edit', { name: '', formula: '' }); } catch { threw = true; }
 ok(threw, 'validate rejects empty');
 ok(CURRICULUM_SOURCES.length >= 12, 'sources list');
+
+// Research references (v2.9): research modules only
+const research = mods.filter(isResearchModule);
+ok(research.length >= 150 && research.length < mods.length / 4, `research modules=${research.length}`);
+ok(!isResearchModule(mods.find((m) => m.name === 'اقتصاد جزئي 01')), 'micro must not be research');
+ok(!isResearchModule(mods.find((m) => m.name === 'منهجية ستة سيغما')), 'six sigma excluded');
+ok(isResearchModule(mods.find((m) => m.name === 'مذكرة التخرج')), 'thesis is research');
+ok(RESEARCH_BOOKS.length >= 8 && RESEARCH_BOOKS.every(([a, t, d]) => a && t && d), 'research books');
+ok(RESEARCH_JOURNALS.length >= 8 && RESEARCH_JOURNALS.every(([, u]) => u.includes('asjp.cerist.dz')), 'ASJP journals');
+ok(RESEARCH_DIRECT_PDFS.length >= 2 && RESEARCH_DIRECT_PDFS.every(([, u]) => /^https?:\/\//.test(u)), 'direct methodology PDFs');
+ok(APA_EXAMPLES.length >= 4, 'APA examples');
+for (const m of research) {
+  const r = moduleResearchRefs(m);
+  ok(r.books.length >= 8 && r.journals.length >= 8 && r.direct.length >= 2 && r.searches.length >= 5, `${m.name} refs incomplete`);
+  ok([...r.books, ...r.journals, ...r.direct, ...r.searches].every((l) => /^https?:\/\//.test(l.url)), `${m.name} bad refs link`);
+  ok(r.searches.some((l) => decodeURIComponent(l.url).includes('مذكرة')), `${m.name} no thesis search`);
+}
+ok(appSrc.includes('مراجع البحث — كتب ومجلات PDF') && appSrc.includes('isResearchModule(mod)'), 'refs tab gated to research modules');
+console.log(`RESEARCH modules=${research.length} books=${RESEARCH_BOOKS.length} journals=${RESEARCH_JOURNALS.length} directPdfs=${RESEARCH_DIRECT_PDFS.length}`);
 
 console.log(`LAWS banks=${Object.keys(LAW_BANKS).length} bankLaws=${bankLaws} triple(symbolic=${symbolicChecked} numeric=${numericChecked} unit=${unitChecked})`);
 console.log(`LAWS per-module dist=${JSON.stringify(dist)} avg=${avg.toFixed(1)} max=${max} at50=${at50}/${mods.length} curatedDirectModules=${curated}`);

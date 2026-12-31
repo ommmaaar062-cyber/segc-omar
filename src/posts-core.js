@@ -1,7 +1,7 @@
 // Student posts («منشورات الطلبة») pure logic — testable in Node.
 import { decodeGalleryBody, encodeGalleryBody } from './gallery-core.js';
 
-export const POST_CATEGORIES = ['سؤال', 'نقاش', 'إعلان', 'مساعدة', 'تجربة امتحان', 'نصيحة دراسية', 'ملخص', 'أخرى'];
+export const POST_CATEGORIES = ['سؤال', 'نقاش', 'إعلان', 'مساعدة', 'تجربة امتحان', 'نصيحة دراسية', 'ملخص', 'اقتراح', 'أخرى'];
 
 export function validatePost({ title, body }) {
   if (!String(title || '').trim()) return 'اكتب عنوان المنشور.';

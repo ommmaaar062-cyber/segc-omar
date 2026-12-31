@@ -3,6 +3,7 @@
 // and Arabic-normalized global search helpers.
 // Everything derives from existing data (Supabase shared_items/likes/comments
 // or local db) — no schema change required.
+import { loadBonus, loadDailyQuestion } from './bundle-core.js';
 
 const readJson = (key, fallback) => {
   try { const v = JSON.parse(localStorage.getItem(key)); return v ?? fallback; } catch { return fallback; }
@@ -250,9 +251,12 @@ export function computeMyPoints(db, student, shared, summariesCount = 0, postsDa
     { key: 'posts', label: `منشورات الطلبة (${postCount})`, points: postCount * POINT_RULES.post },
     { key: 'postComments', label: `تعليقات على منشورات الزملاء (${postCommentsMade})`, points: postCommentsMade * POINT_RULES.commentMade },
     { key: 'summaries', label: `ملخصات منظمة (${summariesCount})`, points: summariesCount * POINT_RULES.summary },
+    { key: 'dailyQuestion', label: 'سؤال اليوم', points: loadDailyQuestion(student?.username).points || 0 },
+    { key: 'chest', label: 'صناديق المكافآت الأسبوعية', points: loadBonus(student?.username).total || 0 },
   ];
   const total = breakdown.reduce((a, b) => a + b.points, 0);
-  const stats = { ...s, posts: postCount, postCommentsMade, tests: attempts.length, excellent, summaries: summariesCount, total };
+  const chestClaims = Object.keys(loadBonus(student?.username).claims || {}).length;
+  const stats = { ...s, posts: postCount, postCommentsMade, tests: attempts.length, excellent, summaries: summariesCount, chestClaims, total };
   return { total, breakdown, stats, badges: badgesFor(stats) };
 }
 
@@ -269,6 +273,7 @@ export function badgesFor(stats) {
     ['excellent-5', 'متفوق', 'star', 'gold', stats.excellent >= 5, 'حقق 16/20 في 5 اختبارات'],
     ['points-500', 'نجم SEGC', 'sparkles', 'violet', stats.total >= 500, 'اجمع 500 نقطة'],
     ['points-1000', 'أسطورة SEGC', 'trophy', 'gold', stats.total >= 1000, 'اجمع 1000 نقطة'],
+    ['chest-1', 'صندوق الأسبوع', 'gift', 'gold', (stats.chestClaims || 0) >= 1, 'افتح صندوق مكافآت أسبوعياً'],
   ];
   return defs.map(([id, label, icon, tone, earned, hint]) => ({ id, label, icon, tone, earned, hint }));
 }

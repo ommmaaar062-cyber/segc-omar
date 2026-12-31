@@ -17,6 +17,10 @@ import {
   ACCENTS, accentName, loadAccent, saveAccent, applyAccent,
   isFavorite, toggleFavorite, loadDaily, dayKey, recentActivity, resultShareText,
 } from './elegance-core.js';
+import {
+  dailyQuestionOf, loadDailyQuestion, answerDailyQuestion, quoteOfDay,
+  loadHoliday, saveHoliday, daysUntilDate, decodeChallenge, weeklyStats, loadBonus, dayKeyOf,
+} from './bundle-core.js';
 
 // Plus bundle pages are lazy so entry stays fast.
 const NotificationsPage = lazy(() => import('./plus.jsx').then((m) => ({ default: m.NotificationsPage })));
@@ -26,6 +30,13 @@ const SearchPage = lazy(() => import('./plus.jsx').then((m) => ({ default: m.Sea
 const FavoritesPage = lazy(() => import('./elegance.jsx').then((m) => ({ default: m.FavoritesPage })));
 const DailyChallengePage = lazy(() => import('./elegance.jsx').then((m) => ({ default: m.DailyChallengePage })));
 const PostsPage = lazy(() => import('./posts.jsx').then((m) => ({ default: m.PostsPage })));
+const MockExamPage = lazy(() => import('./bundle.jsx').then((m) => ({ default: m.MockExamPage })));
+const SevenDayPage = lazy(() => import('./bundle.jsx').then((m) => ({ default: m.SevenDayPage })));
+const ChallengePage = lazy(() => import('./bundle.jsx').then((m) => ({ default: m.ChallengePage })));
+const ProgressMapPage = lazy(() => import('./bundle.jsx').then((m) => ({ default: m.ProgressMapPage })));
+const RewardsPage = lazy(() => import('./bundle.jsx').then((m) => ({ default: m.RewardsPage })));
+const SuggestionsPage = lazy(() => import('./bundle.jsx').then((m) => ({ default: m.SuggestionsPage })));
+const AboutPage = lazy(() => import('./bundle.jsx').then((m) => ({ default: m.AboutPage })));
 import { LANGS, t } from './i18n.js';
 import * as AI from './ai.js';
 import { Icon, IconTile } from './icons.jsx';
@@ -69,6 +80,7 @@ export default function App() {
   const [postsData, setPostsData] = useState(null);
   const [notifState, setNotifStateRaw] = useState(loadNotifState);
   const [searchQuery, setSearchQuery] = useState('');
+  const [pendingChallenge, setPendingChallenge] = useState(null);
   const reminder = useStudyReminder();
   const setNotifState = (next) => { setNotifStateRaw(next); saveNotifState(next); };
 
@@ -206,12 +218,15 @@ export default function App() {
     ['lectures', 'mic', 'rose'], ['tests', 'clipboard-check', 'green'], ['library', 'landmark', 'gold'],
     ['notifications', 'bell-ring', 'gold'], ['planner', 'calendar', 'blue'], ['leaderboard', 'trophy', 'gold'],
     ['daily', 'flame', 'gold'], ['favorites', 'heart', 'rose'],
+    ['mockExam', 'clipboard-check', 'green'], ['sevenDay', 'calendar', 'sky'],
+    ['challenge', 'trophy', 'gold'], ['progressMap', 'layers', 'violet'],
+    ['rewards', 'gift', 'gold'], ['suggestions', 'lightbulb', 'gold'],
     ['summaries', 'notebook', 'violet'], ['dhikr', 'tasbih', 'teal'],
     ['calculator', 'calculator', 'blue'], ['progress', 'chart', 'green'],
     ['focus', 'pomodoro', 'rose'], ['thesis', 'thesis', 'violet'],
     ['scan', 'scan', 'sky'], ['accessibility', 'accessibility', 'teal'],
     ['ai', 'sparkles', 'violet'], ['shared', 'share', 'teal'], ['community', 'users', 'teal'], ['myLibrary', 'bookmark', 'gold'],
-    ['account', 'user', 'sky'], ['admin', 'settings', 'navy'],
+    ['account', 'user', 'sky'], ['about', 'info', 'sky'], ['admin', 'settings', 'navy'],
   ];
   const go = (p) => { setPage(p); window.scrollTo(0, 0); };
   const refreshPosts = async () => {
@@ -239,6 +254,23 @@ export default function App() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('challenge');
+    if (code) {
+      window.history.replaceState(null, '', window.location.pathname);
+      sessionStorage.setItem('segc_pending_challenge', code);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (student && sessionStorage.getItem('segc_pending_challenge')) {
+      const challenge = decodeChallenge(sessionStorage.getItem('segc_pending_challenge'));
+      sessionStorage.removeItem('segc_pending_challenge');
+      if (challenge) { setPendingChallenge(challenge); go('challenge'); }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [student?.id]);
   useEffect(() => {
     if (student && sessionStorage.getItem('segc_pending_quicktest')) {
       sessionStorage.removeItem('segc_pending_quicktest');
@@ -343,7 +375,7 @@ export default function App() {
             openDept={openDept} specialtiesOf={specialtiesOf} installEvt={installEvt} setInstallEvt={setInstallEvt}
             reminder={reminder} startQuickTest={startQuickTest} notifUnread={notif.unread}
             shared={shared} summariesCount={summariesCount} postsData={posts} accent={accent} setAccent={setAccent}
-            lang2={lang} setNotice={setNotice}
+            lang2={lang} setNotice={setNotice} questionsOf={questionsOf}
             onSearch={(q) => { setSearchQuery(q); go('search'); }} />
         )}
         {page === 'departments' && <Departments modules={modules} openDept={openDept} specialtiesOf={specialtiesOf} />}
@@ -394,6 +426,33 @@ export default function App() {
             <SearchPage key={searchQuery} modules={modules} shared={shared} summaries={loadSummaries()}
               initialQuery={searchQuery} openModule={openModule} go={go} />
           )}
+          {page === 'mockExam' && (
+            <MockExamPage db={db} update={update} student={student} modules={modules}
+              questionsOf={questionsOf} go={go} setNotice={setNotice} />
+          )}
+          {page === 'sevenDay' && (
+            <SevenDayPage student={student} modules={modules} go={go}
+              openModule={openModule} setNotice={setNotice} />
+          )}
+          {page === 'challenge' && (
+            <ChallengePage db={db} update={update} student={student} modules={modules}
+              questionsOf={questionsOf} go={go} setNotice={setNotice}
+              pendingChallenge={pendingChallenge} clearPending={() => setPendingChallenge(null)} />
+          )}
+          {page === 'progressMap' && (
+            <ProgressMapPage db={db} student={student} modules={modules} go={go} />
+          )}
+          {page === 'rewards' && (
+            <RewardsPage db={db} student={student} shared={shared} postsData={posts}
+              go={go} setNotice={setNotice} />
+          )}
+          {page === 'suggestions' && (
+            <SuggestionsPage db={db} update={update} student={student} postsData={postsData}
+              refreshPosts={refreshPosts} go={go} setNotice={setNotice} />
+          )}
+          {page === 'about' && (
+            <AboutPage modules={modules} go={go} setNotice={setNotice} />
+          )}
         </Suspense>
         {page === 'summaries' && <SummariesPage modules={modules} student={student} setNotice={setNotice} />}
         {page === 'dhikr' && <DhikrPage setNotice={setNotice} />}
@@ -431,7 +490,7 @@ export default function App() {
       </main>
 
       <nav className="bottomnav">
-        {nav.filter(([id]) => !['summaries', 'dhikr', 'calculator', 'progress', 'focus', 'thesis', 'scan', 'accessibility', 'shared', 'notifications', 'planner', 'leaderboard', 'favorites'].includes(id)).map(([id, ico, tone]) => (
+        {nav.filter(([id]) => !['summaries', 'dhikr', 'calculator', 'progress', 'focus', 'thesis', 'scan', 'accessibility', 'shared', 'notifications', 'planner', 'leaderboard', 'favorites', 'mockExam', 'sevenDay', 'challenge', 'progressMap', 'rewards', 'suggestions', 'about'].includes(id)).map(([id, ico, tone]) => (
           <button key={id} className={navActive(id) ? 'active' : ''} onClick={() => { if (id === 'modules') setModulesPreset(null); go(id); }}>
             <IconTile name={ico} tone={tone} size={34} />{t(lang, id)}
           </button>
@@ -503,7 +562,157 @@ function RecentActivity({ db, student, shared, summaries, go, limit = 6 }) {
   );
 }
 
-function Home({ lang, db, student, modules, go, openModule, openDept, specialtiesOf, installEvt, setInstallEvt, reminder, startQuickTest, notifUnread, shared, summariesCount, postsData, onSearch, accent, setAccent, setNotice }) {
+// ---- «سؤال اليوم» daily question card (answer once a day, points + streak) ----
+function DailyQuestionCard({ student, modules, questionsOf, setNotice }) {
+  const [state, setState] = useState(() => loadDailyQuestion(student?.username));
+  const [picked, setPicked] = useState(null);
+  const [gained, setGained] = useState(0);
+  const question = useMemo(
+    () => dailyQuestionOf(modules, questionsOf, student),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [modules, student?.username],
+  );
+  const answeredToday = state.lastDay === dayKeyOf();
+  if (!question) return null;
+  const answer = (i) => {
+    if (answeredToday || picked !== null) return;
+    const correct = i === question.correctIndex;
+    const res = answerDailyQuestion(student?.username, correct, dayKeyOf());
+    setPicked(i); setGained(res.gained); setState(res);
+  };
+  return (
+    <div className="card daily-q-card">
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <h3 className="icon-title" style={{ margin: 0 }}>
+          <IconTile name="target" tone="green" size={40} /> سؤال اليوم
+        </h3>
+        <span className="chip amber">
+          <Icon name="flame" size={14} /> سلسلة {state.streak} يوم • {state.points} نقطة
+        </span>
+      </div>
+      <p className="muted">{question.moduleName} • {question.chapter}</p>
+      <h3>{question.text}</h3>
+      {question.options.map((o, i) => {
+        const reveal = answeredToday || picked !== null;
+        const cls = reveal && i === question.correctIndex ? 'correct'
+          : reveal && picked === i ? 'wrong' : '';
+        return (
+          <button key={i} type="button" className={`option ${cls}`}
+            disabled={reveal} onClick={() => answer(i)}>{o}</button>
+        );
+      })}
+      {(answeredToday || picked !== null) && (
+        <p className="muted">
+          {picked === null
+            ? 'أجبت عن سؤال اليوم. عد غداً لسؤال جديد ونقاط جديدة.'
+            : picked === question.correctIndex
+              ? `إجابة صحيحة، ربحت +${gained} نقاط.`
+              : `إجابة خاطئة، ربحت +${gained} نقطة مشاركة.`}
+          {' '}الشرح: {question.explanation}
+        </p>
+      )}
+    </div>
+  );
+}
+
+// ---- «حكمة اليوم» daily hikma with share ----
+function QuoteCard({ setNotice }) {
+  const quote = quoteOfDay(dayKeyOf());
+  return (
+    <div className="card quote-card">
+      <h3 className="icon-title" style={{ marginTop: 0 }}>
+        <IconTile name="book-open" tone="violet" size={40} /> حكمة اليوم
+      </h3>
+      <blockquote className="quote-text">«{quote.text}»</blockquote>
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <span className="muted">{quote.source}</span>
+        <button type="button" className="btn ghost small" onClick={async () => {
+          const text = `حكمة اليوم من SEGC: «${quote.text}» — ${quote.source}. https://is.gd/segcomarapp`;
+          try {
+            if (navigator.share) await navigator.share({ title: 'حكمة اليوم — SEGC', text });
+            else { await navigator.clipboard.writeText(text); setNotice('نُسخت حكمة اليوم.'); }
+          } catch { /* cancelled */ }
+        }}><Icon name="share" size={15} /> شاركها</button>
+      </div>
+    </div>
+  );
+}
+
+// ---- «عدّاد العطلة والامتحانات» countdown card ----
+function CountdownCard({ student, go }) {
+  const [holiday, setHoliday] = useState(() => loadHoliday(student?.username));
+  const [editing, setEditing] = useState(false);
+  const nearest = nearestExam(loadPlanner().exams);
+  const holidayDays = holiday.date ? daysUntilDate(holiday.date) : null;
+  const label = (days, what) => (days === null ? 'لم يُضبط بعد'
+    : days < 0 ? `فات ${what}` : days === 0 ? `${what} اليوم`
+      : days === 1 ? `${what} غداً` : `بقي ${days} يوماً`);
+  return (
+    <div className="card countdown-card">
+      <h3 className="icon-title" style={{ marginTop: 0 }}>
+        <IconTile name="calendar" tone="sky" size={40} /> عدّاد العطلة والامتحانات
+      </h3>
+      <div className="countdown-row">
+        <span><b>أقرب امتحان</b><small className="muted">
+          {nearest ? `${nearest.moduleName} — ${countdownLabel(nearest.days)}` : 'لا امتحانات في المخطط بعد'}
+        </small></span>
+        <span className="countdown-num">{nearest ? nearest.days : '—'}</span>
+      </div>
+      <div className="countdown-row">
+        <span><b>{holiday.label || 'العطلة'}</b><small className="muted">
+          {holiday.date ? `${holiday.date} — ${label(holidayDays, 'العطلة')}` : 'اضبط تاريخ عطلتك ليبدأ العدّاد'}
+        </small></span>
+        <span className="countdown-num">{holidayDays !== null && holidayDays >= 0 ? holidayDays : '—'}</span>
+      </div>
+      {editing ? (
+        <div className="row">
+          <input type="date" value={holiday.date} style={{ width: 'auto', flex: 1 }}
+            aria-label="تاريخ العطلة"
+            onChange={(e) => setHoliday({ ...holiday, date: e.target.value })} />
+          <input value={holiday.label} style={{ width: 'auto', flex: 1 }} maxLength={30}
+            aria-label="اسم العطلة" placeholder="اسم العطلة"
+            onChange={(e) => setHoliday({ ...holiday, label: e.target.value })} />
+          <button type="button" className="btn small" onClick={() => {
+            saveHoliday(student?.username, holiday); setEditing(false);
+          }}>حفظ</button>
+        </div>
+      ) : (
+        <div className="row">
+          <button type="button" className="btn ghost small" onClick={() => setEditing(true)}>
+            <Icon name="edit" size={15} /> ضبط تاريخ العطلة
+          </button>
+          <button type="button" className="btn ghost small" onClick={() => go('planner')}>
+            مخطط الامتحانات
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---- «صندوق المكافآت» weekly chest summary ----
+function ChestCard({ db, student, shared, postsData, go }) {
+  const stats = weeklyStats({
+    db, student, shared, postsData, dailyQ: loadDailyQuestion(student?.username),
+  });
+  const claimed = Boolean(loadBonus(student?.username).claims?.[stats.weekStart]);
+  const doneCount = stats.goals.filter((g) => g.done).length;
+  return (
+    <button type="button" className="card feature-tile" onClick={() => go('rewards')}>
+      <IconTile name="gift" tone="gold" size={56} />
+      <span><b>صندوق المكافآت</b>
+        <small>{claimed
+          ? 'فتحت صندوق هذا الأسبوع. أهداف جديدة كل اثنين'
+          : stats.allDone
+            ? 'أنجزت كل أهداف الأسبوع — الصندوق جاهز للفتح'
+            : `أهداف الأسبوع: ${doneCount}/4 أنجزت. أكملها وافتح الصندوق`}</small></span>
+      <Icon name="chevron-left" size={22} />
+    </button>
+  );
+}
+
+
+function Home({ lang, db, student, modules, go, openModule, openDept, specialtiesOf, installEvt, setInstallEvt, reminder, startQuickTest, notifUnread, shared, summariesCount, postsData, onSearch, accent, setAccent, setNotice, questionsOf }) {
   const [homeQuery, setHomeQuery] = useState('');
   const nearest = nearestExam(loadPlanner().exams);
   const myPoints = student ? computeMyPoints(db, student, shared, summariesCount, postsData) : null;
@@ -546,6 +755,40 @@ function Home({ lang, db, student, modules, go, openModule, openDept, specialtie
           placeholder="ابحث في المقاييس وملفات الطلبة وملخصاتك…" aria-label="البحث الشامل" />
         <button className="btn small" type="submit">بحث</button>
       </form>
+
+      <div className="grid" style={{ marginBottom: 16 }}>
+        <DailyQuestionCard student={student} modules={modules} questionsOf={questionsOf} setNotice={setNotice} />
+        <QuoteCard setNotice={setNotice} />
+        <CountdownCard student={student} go={go} />
+      </div>
+      <div className="grid" style={{ marginBottom: 16 }}>
+        <button type="button" className="card feature-tile" onClick={() => go('mockExam')}>
+          <IconTile name="clipboard-check" tone="green" size={56} />
+          <span><b>امتحان محاكاة كامل</b><small>50 سؤالاً في 60 دقيقة بظروف الامتحان الحقيقي وتصحيح حسب الفصول</small></span>
+          <Icon name="chevron-left" size={22} />
+        </button>
+        <button type="button" className="card feature-tile" onClick={() => go('sevenDay')}>
+          <IconTile name="calendar" tone="sky" size={56} />
+          <span><b>خطة مراجعة 7 أيام</b><small>خطة مركزة في الأيام السبعة قبل الامتحان، مهمة كل يوم</small></span>
+          <Icon name="chevron-left" size={22} />
+        </button>
+        <button type="button" className="card feature-tile" onClick={() => go('challenge')}>
+          <IconTile name="trophy" tone="gold" size={56} />
+          <span><b>تحدي صديق برابط</b><small>العب 10 أسئلة وابعث الرابط لصاحبك يلعب نفس الأسئلة</small></span>
+          <Icon name="chevron-left" size={22} />
+        </button>
+        <button type="button" className="card feature-tile" onClick={() => go('progressMap')}>
+          <IconTile name="layers" tone="violet" size={56} />
+          <span><b>خريطة تقدمي</b><small>طريقك من الليسانس إلى الماستر محطة بمحطة</small></span>
+          <Icon name="chevron-left" size={22} />
+        </button>
+        <ChestCard db={db} student={student} shared={shared} postsData={postsData} go={go} />
+        <button type="button" className="card feature-tile" onClick={() => go('suggestions')}>
+          <IconTile name="lightbulb" tone="gold" size={56} />
+          <span><b>صندوق اقتراحات الطلبة</b><small>اقترح ميزة جديدة وصوّت على اقتراحات زملائك</small></span>
+          <Icon name="chevron-left" size={22} />
+        </button>
+      </div>
       <div className="grid" style={{ marginBottom: 16 }}>
         <button type="button" className="card feature-tile" onClick={() => go('planner')}>
           <IconTile name="calendar" tone="blue" size={56} />

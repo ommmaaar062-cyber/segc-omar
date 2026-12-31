@@ -1,9 +1,9 @@
-// SEGC v2.3 deep audit — triple verification of laws + lectures completeness.
+// SEGC v2.4 deep audit — triple verification of laws + lectures completeness.
 // 1) Symbolic: formula present, symbols defined, glossary covers every symbol,
 //    at least one defined symbol appears in the formula (quantitative banks).
 // 2) Numeric: every calc expression is recomputed and compared to expect.
 // 3) Dimension: every law carries a unit/dimension label.
-// Plus: every semester complete (modules × 10 lectures, no gaps/duplicates),
+// Plus: every semester complete (modules × 20 lectures, no gaps/duplicates),
 // laws counts honest (toward 50, never padded), specialty structure intact.
 import { buildCatalog } from '../src/catalog.js';
 import {
@@ -13,7 +13,7 @@ import {
 let fails = 0;
 const ok = (cond, msg) => { if (!cond) { fails++; if (fails <= 30) console.log('FAIL', msg); } };
 const mods = buildCatalog();
-ok(mods.length === 1414, `modules=${mods.length}`);
+ok(mods.length === 1438, `modules=${mods.length}`);
 
 // ---- Bank-level triple verification ----
 let bankLaws = 0; let numericChecked = 0; let symbolicChecked = 0; let unitChecked = 0;
@@ -64,32 +64,32 @@ for (const m of mods) {
 }
 const avg = sum / mods.length;
 ok(max === 50, `max laws=${max}`);
-ok(at50 >= 900, `modules at 50 = ${at50}`);
+ok(at50 >= 1000, `modules at 50 = ${at50}`);
 ok(avg >= 40, `avg laws=${avg}`);
 
 // ---- Lectures completeness per semester/specialty ----
 let totalLectures = 0;
 const groups = new Map();
 for (const m of mods) {
-  const key = `${m.level}/${m.semester}/${m.specialty}`;
+  const key = `${m.deptId}/${m.level}/${m.semester}/${m.specialty}`;
   groups.set(key, [...(groups.get(key) || []), m]);
   const ls = moduleLectures(m);
   totalLectures += ls.length;
-  ok(ls.length === 10, `${m.name} lectures=${ls.length}`);
-  ok(new Set(ls.map((l) => l.title)).size === 10, `${m.name} duplicate lecture titles`);
+  ok(ls.length === 20, `${m.name} lectures=${ls.length}`);
+  ok(new Set(ls.map((l) => l.title)).size === 20, `${m.name} duplicate lecture titles`);
   ok(ls.every((l) => l.objectives.length && l.sections.length >= 5 && l.keyPoints.length && l.reviewQuestions.length),
     `${m.name} empty lecture section`);
   ok(ls.every((l) => l.sections.some((s) => s.heading.includes('قانون مرتبط'))), `${m.name} lecture without linked law`);
 }
-ok(totalLectures === 14140, `totalLectures=${totalLectures}`);
+ok(totalLectures === 28760, `totalLectures=${totalLectures}`);
 for (const [key, list] of groups) {
-  const [level, , specialty] = key.split('/');
-  const expected = level === '1L' ? 9 : level === '2L' ? 8 : 6;
+  const [, level, semester, specialty] = key.split('/');
+  const expected = specialty === 'مقاييس جديدة' ? (level === 'M2' ? 2 : 1) : level === '1L' ? 9 : level === '2L' ? 8 : 6;
   ok(list.length === expected, `${key} modules=${list.length} expected ${expected} (${specialty})`);
 }
 // 37 specialties × 36 modules (3L/M1/M2 × 6 semesters × 6)
 const specCounts = {};
-for (const m of mods) if (!['جذع مشترك'].includes(m.specialty) && !m.specialty.startsWith('مسار')) {
+for (const m of mods) if (!['جذع مشترك', 'مقاييس جديدة'].includes(m.specialty) && !m.specialty.startsWith('مسار')) {
   specCounts[m.specialty] = (specCounts[m.specialty] || 0) + 1;
 }
 ok(Object.keys(specCounts).length === 37, `specialties=${Object.keys(specCounts).length}`);
@@ -112,6 +112,12 @@ ok(CURRICULUM_SOURCES.length >= 12 && CURRICULUM_SOURCES.some(([, u]) => u.inclu
 ok(CURRICULUM_SOURCES.some(([n]) => n.includes('SCF')), 'SCF reference');
 ok(CURRICULUM_SOURCES.some(([n]) => n.includes('قوانين المالية')), 'finance law reference');
 
+const newMods = mods.filter((m) => m.isNew);
+ok(newMods.length === 24, `new modules=${newMods.length}`);
+for (const d of ['econ', 'comm', 'acct', 'mgmt']) ok(newMods.filter((m) => m.deptId === d).length === 6, `new ${d}`);
+ok(newMods.every((m) => m.specialty === 'مقاييس جديدة' && CORE_TOPICS[m.name]?.length === 10), 'new modules core topics');
+ok(CURRICULUM_SOURCES.some(([n]) => n.includes('بنك الجزائر')), 'Bank of Algeria source');
+ok(CURRICULUM_SOURCES.some(([n]) => n.includes('ONS')), 'ONS source');
 console.log(`LAWS banks=${Object.keys(LAW_BANKS).length} bankLaws=${bankLaws} triple(symbolic=${symbolicChecked} numeric=${numericChecked} unit=${unitChecked})`);
 console.log(`LAWS per-module dist=${JSON.stringify(dist)} avg=${avg.toFixed(1)} max=${max} at50=${at50}/${mods.length}`);
 console.log(fails ? `LECTURES/LAWS AUDIT FAILED (${fails})` : `LECTURES/LAWS AUDIT OK modules=${mods.length} lectures=${totalLectures} semesters-complete glossary-covered`);

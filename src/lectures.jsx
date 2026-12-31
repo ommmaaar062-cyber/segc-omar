@@ -99,10 +99,10 @@ export function LecturesTab({ mod, student, setNotice, FavButton }) {
   return (
     <>
       <div className="card">
-        <h3>محاضرات {mod.name} — 10 محاضرات</h3>
+        <h3>محاضرات {mod.name} — 20 محاضرة</h3>
         <p className="muted">{LECTURES_NOTE}</p>
-        <p className="muted">أنجزت {done.length} من 10 محاضرات. في آخر المحاضرات تجد تبويب «ملخص القوانين» بقوانين هذا المقياس في سداسيه {mod.semester}.</p>
-        <div className="progress" aria-hidden="true"><div style={{ width: `${done.length * 10}%` }} /></div>
+        <p className="muted">أنجزت {done.length} من 20 محاضرة. في آخر المحاضرات تجد تبويب «ملخص القوانين» بقوانين هذا المقياس في سداسيه {mod.semester}.</p>
+        <div className="progress" aria-hidden="true"><div style={{ width: `${done.length * 5}%` }} /></div>
         <input placeholder="ابحث في المحاضرات…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="بحث في المحاضرات" style={{ marginTop: 10 }} />
         <div className="row" style={{ marginTop: 10 }}>
           <button className="btn small" onClick={() => printText(`محاضرات ${mod.name}`, lecturesPlainText(mod))}>طباعة المحاضرات والقوانين / PDF</button>

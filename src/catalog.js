@@ -114,15 +114,44 @@ function slugify(s) {
   return String(s).toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]+/g, '-').replace(/^-+|-+$/g, '');
 }
 
-// Build the seeded module catalog deterministically (v2.0 structure):
-// 18 common-trunk + 64 L2 branch + 37 specialties x 36 = 1414 modules.
+// v2.4 «مقاييس جديدة»: 24 new modules (6 per department) aligned with recent
+// Algerian university adjustments (digital economy, AI, startups, sustainable
+// development, e-commerce, data, governance, Islamic finance). They form a
+// «مقاييس جديدة» track inside each department; new IDs only, no progress loss.
+export const NEW_SPECIALTY = 'مقاييس جديدة';
+export const NEW_MODULES = {
+  econ: [
+    ['الاقتصاد الرقمي والتحول الرقمي', '3L', 'S5'], ['الذكاء الاصطناعي في الاقتصاد', '3L', 'S6'],
+    ['تحليل البيانات الاقتصادية التطبيقية', 'M1', 'S1'], ['الاقتصاد الأخضر والتنمية المستدامة', 'M1', 'S2'],
+    ['اقتصاد المنصات والابتكار', 'M2', 'S3'], ['السياسات الاقتصادية الرقمية في الجزائر', 'M2', 'S3'],
+  ],
+  comm: [
+    ['التسويق الرقمي المتقدم', '3L', 'S5'], ['التجارة الإلكترونية وإدارة المتاجر الرقمية', '3L', 'S6'],
+    ['تسويق المحتوى والشبكات الاجتماعية', 'M1', 'S1'], ['إدارة تجربة الزبون الرقمية', 'M1', 'S2'],
+    ['الأمن السيبراني في التجارة الإلكترونية', 'M2', 'S3'], ['تحليلات التسويق والبيانات', 'M2', 'S3'],
+  ],
+  acct: [
+    ['المحاسبة الرقمية والفوترة الإلكترونية', '3L', 'S5'], ['التمويل الإسلامي والبنوك الإسلامية', '3L', 'S6'],
+    ['الحوكمة والامتثال المالي', 'M1', 'S1'], ['تحليل البيانات المالية', 'M1', 'S2'],
+    ['التكنولوجيا المالية FinTech', 'M2', 'S3'], ['التدقيق الرقمي والرقابة الداخلية الحديثة', 'M2', 'S3'],
+  ],
+  mgmt: [
+    ['ريادة الأعمال والمؤسسات الناشئة', '3L', 'S5'], ['إدارة المشاريع والمنهجيات الرشيقة', '3L', 'S6'],
+    ['الابتكار وإدارة التغيير الرقمي', 'M1', 'S1'], ['إدارة الموارد البشرية الرقمية', 'M1', 'S2'],
+    ['الحوكمة والمسؤولية الاجتماعية للمؤسسات', 'M2', 'S3'], ['الذكاء الاصطناعي في التسيير واتخاذ القرار', 'M2', 'S3'],
+  ],
+};
+export const NEW_MODULES_COUNT = Object.values(NEW_MODULES).reduce((a, x) => a + x.length, 0); // 24
+
+// Build the seeded module catalog deterministically:
+// 18 common-trunk + 64 L2 branch + 37 specialties x 36 + 24 new = 1438 modules.
 export function buildCatalog() {
   const modules = [];
-  const push = (name, level, semester, deptId, specialty, index = 0) => {
+  const push = (name, level, semester, deptId, specialty, index = 0, isNew = false) => {
     modules.push({
       id: `${level}-${deptId}-${slugify(specialty)}-${slugify(name)}-${semester}`,
       name, level, semester, deptId, specialty,
-      type: moduleType(name, index), university: UNIVERSITIES[0], seeded: true,
+      type: moduleType(name, index), university: UNIVERSITIES[0], seeded: true, isNew,
     });
   };
   COMMON_1L.forEach(([name, sem], i) => push(name, '1L', sem, COMMON_DEPT_ID, COMMON_SPECIALTY, i % 9));
@@ -139,6 +168,9 @@ export function buildCatalog() {
         });
       }
     }
+  }
+  for (const dept of BRANCH_DEPARTMENTS) {
+    NEW_MODULES[dept.id].forEach(([name, level, sem], i) => push(name, level, sem, dept.id, NEW_SPECIALTY, i, true));
   }
   const seen = new Set();
   return modules.filter((m) => (seen.has(m.id) ? false : (seen.add(m.id), true)));
@@ -283,12 +315,13 @@ export function moduleChapters(mod) {
   ];
 }
 
-// 10 lectures per module (v2.2). Full structured lecture content lives in
+// 20 lectures per module (v2.4). Full structured lecture content lives in
 // lectures-core.js (lazy); this lightweight list feeds summaries/progress.
+// Lecture ids 1..10 are unchanged so existing completion progress is kept.
 export function moduleLessons(mod) {
   const concepts = [...(CONCEPTS[mod.deptId] || []), ...CONCEPTS.general];
   const chapters = moduleChapters(mod);
-  return Array.from({ length: 10 }, (_, i) => {
+  return Array.from({ length: 20 }, (_, i) => {
     const title = `المحاضرة ${i + 1}: ${chapters[i % chapters.length]}`;
     return {
       id: `${mod.id}-lecture-${i + 1}`,

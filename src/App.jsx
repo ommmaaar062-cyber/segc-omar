@@ -157,6 +157,7 @@ export default function App() {
     : [
       `مسار ${deptName(deptId)}`,
       ...(DEPARTMENTS.find((d) => d.id === deptId)?.specialties || []),
+      'مقاييس جديدة',
       ...db.customSpecialties.filter((s) => s.deptId === deptId).map((s) => s.name),
     ]);
   const questionsOf = (mod) => {
@@ -497,7 +498,7 @@ export default function App() {
             specialtiesOf={specialtiesOf} questionsOf={questionsOf} setNotice={setNotice} />
         )}
         <footer className="app-footer">
-          <span>SEGC v2.3.0 — المنصة الجامعية الرقمية، من مجموعة VISION &amp; ELITE DZ</span>
+          <span>SEGC v2.4.0 — المنصة الجامعية الرقمية، من مجموعة VISION &amp; ELITE DZ</span>
           <span className="app-footer-links">
             <button type="button" className="btn ghost small" onClick={() => go('about')}>
               <Icon name="info" size={15} /> {t(lang, 'about')}
@@ -997,7 +998,7 @@ function DeptRow({ modules, specialtiesOf, openDept }) {
             <b>{d.id === 'common' ? d.name : `قسم ${d.name}`}</b>
             <span className="muted">{DEPT_DESC[d.id]}</span>
             <span className="dept-meta">
-              <span className="chip">{d.id === 'common' ? 'سنة أولى ليسانس' : `${specialtiesOf(d.id).length - 1} تخصصاً + مسار سنة ثانية`}</span>
+              <span className="chip">{d.id === 'common' ? 'سنة أولى ليسانس' : `${specialtiesOf(d.id).length - 2} تخصصاً + مسار سنة ثانية + مقاييس جديدة`}</span>
               <span className="chip amber">{modules.filter((m) => m.deptId === d.id).length} مقياساً</span>
             </span>
             <span className="dept-enter">ادخل <Icon name="chevron-left" size={18} /></span>
@@ -1131,7 +1132,7 @@ function SpecialtyPage({ deptId, spec, modules, questionsOf, openModule, openDep
         {list.map((m) => (
           <div className="card" key={m.id}>
             <span className="chip">{m.level}</span><span className="chip">{m.semester}</span><span className="chip amber">{m.type}</span>
-            <span className="chip green">50 سؤالاً</span>
+            <span className="chip green">50 سؤالاً</span>{m.isNew && <span className="chip amber">جديد</span>}
             <h3>{m.name}</h3>
             <p className="muted">{deptName(m.deptId)} • {m.specialty}<br />بنك الأسئلة: 50 سؤال QCM كاملة لكل مقياس</p>
             <div className="row">
@@ -1187,7 +1188,7 @@ function Modules({ preset, lang, modules, universities, specialtiesOf, student, 
         {list.map((m) => (
           <div className="card" key={m.id}>
             <span className="chip">{m.level}</span><span className="chip">{m.semester}</span><span className="chip amber">{m.type}</span>
-            <span className="chip green">50 سؤالاً</span>
+            <span className="chip green">50 سؤالاً</span>{m.isNew && <span className="chip amber">جديد</span>}
             <h3>{m.name}</h3>
             <p className="muted">{deptName(m.deptId)} • {m.specialty}<br />بنك الأسئلة: 50 سؤال QCM كاملة لكل مقياس</p>
             <div className="row">
@@ -1299,7 +1300,7 @@ function ModuleDetail({ mod, db, update, student, questionsOf, go, setTestModule
   const files = db.files.filter((f) => f.moduleId === mod.id);
   const books = [...BOOKS_SEED, ...db.books].filter((b) => b.deptId === mod.deptId);
   const tabs = [
-    ['overview', 'نظرة عامة'], ['lessons', 'المحاضرات (10)'], ['laws', 'ملخص القوانين'], ['summary', 'الملخصات'], ['files', 'ملفات PDF'],
+    ['overview', 'نظرة عامة'], ['lessons', 'المحاضرات (20)'], ['laws', 'ملخص القوانين'], ['summary', 'الملخصات'], ['files', 'ملفات PDF'],
     ['questions', 'بنك الأسئلة'], ['exercises', 'التمارين والحلول'], ['exams', 'الامتحانات السابقة'],
     ['books', 'الكتب والمراجع'], ['ai', 'مساعد الذكاء الاصطناعي'],
   ];
@@ -1323,6 +1324,7 @@ function ModuleDetail({ mod, db, update, student, questionsOf, go, setTestModule
         <span className="chip">{mod.specialty}</span>
         <span className="chip amber">{mod.type}</span>
         <span className="chip green">50 سؤالاً QCM</span>
+        {mod.isNew && <span className="chip amber">مقياس جديد</span>}
         <FavButton student={student} setNotice={setNotice} small
           item={{ type: 'module', id: mod.id, moduleId: mod.id, title: mod.name, subtitle: `${deptName(mod.deptId)} • ${mod.specialty} • ${mod.level} ${mod.semester}` }} />
       </div>
@@ -1337,7 +1339,7 @@ function ModuleDetail({ mod, db, update, student, questionsOf, go, setTestModule
           <h3>وصف المقياس</h3>
           <p className="muted">
             مقياس {mod.name} لطلبة {levelName(mod.level)}، قسم {deptName(mod.deptId)}، تخصص {mod.specialty}،
-            في السداسي {mod.semester}. يحتوي على 10 محاضرات منظمة وملخص قوانين المقياس في آخرها، وبنك أسئلة من {questions.length} سؤالاً
+            في السداسي {mod.semester}. يحتوي على 20 محاضرة منظمة وملخص قوانين المقياس في آخرها، وبنك أسئلة من {questions.length} سؤالاً
             بأربعة خيارات وشرح لكل إجابة، وتمارين وحلول وامتحانات سابقة وكتب ومراجع.
           </p>
           <div className="row">
@@ -1453,9 +1455,9 @@ function Lectures({ db, modules, openModule }) {
       <div className="grid">
         {list.map((m) => (
           <div className="card" key={m.id}>
-            <span className="chip">{m.level}</span><span className="chip">{m.semester}</span>
+            <span className="chip">{m.level}</span><span className="chip">{m.semester}</span>{m.isNew && <span className="chip amber">جديد</span>}
             <h3>{m.name}</h3>
-            <p className="muted">10 محاضرات + ملخص قوانين • {db.files.filter((f) => f.moduleId === m.id).length} ملفاً منشوراً</p>
+            <p className="muted">20 محاضرة + ملخص قوانين • {db.files.filter((f) => f.moduleId === m.id).length} ملفاً منشوراً</p>
             <button className="btn small" onClick={() => openModule(m)}>قراءة المحاضرات</button>
           </div>
         ))}

@@ -5,7 +5,7 @@ import { buildMigrationMap, migrateLocalStorage } from '../src/catalog-migration
 let fail = 0;
 const check = (name, cond) => { console.log(`${cond ? 'OK' : 'FAIL'} ${name}`); if (!cond) fail++; };
 const mods = buildCatalog();
-check('total 1414', mods.length === 1414);
+check('total 1438', mods.length === 1438);
 check('unique ids', new Set(mods.map((m) => m.id)).size === mods.length);
 check('37 specialties', SPECIALTIES_COUNT === 37);
 check('common first', DEPARTMENTS[0].id === 'common');
@@ -22,7 +22,7 @@ for (const d of ['econ', 'comm', 'acct', 'mgmt']) {
 }
 // 6 per semester for every specialty/level, no dup names inside a specialty.
 const specs = new Map();
-for (const m of mods.filter((x) => ['3L', 'M1', 'M2'].includes(x.level))) {
+for (const m of mods.filter((x) => ['3L', 'M1', 'M2'].includes(x.level) && !x.isNew)) {
   const k = `${m.deptId}|${m.specialty}`;
   if (!specs.has(k)) specs.set(k, []);
   specs.get(k).push(m);
@@ -42,6 +42,9 @@ for (const [k, list] of specs) {
 }
 check('no template مدخل إلى in master', !mods.some((m) => ['M1', 'M2'].includes(m.level) && m.name.startsWith('مدخل إلى')));
 check('no متقدم/معمق suffix', !mods.some((m) => /— (متقدم|معمق)$/.test(m.name)));
+check('24 new modules 6/dept', mods.filter((m) => m.isNew).length === 24
+  && ['econ', 'comm', 'acct', 'mgmt'].every((d) => mods.filter((m) => m.isNew && m.deptId === d).length === 6));
+check('new modules specialty track', mods.filter((m) => m.isNew).every((m) => m.specialty === 'مقاييس جديدة'));
 // Migration: all 786 old ids mapped to existing new ids.
 const map = buildMigrationMap(mods);
 const newIds = new Set(mods.map((m) => m.id));

@@ -1,4 +1,4 @@
-// SEGC v2.3 laws engine: expanded ملخص القوانين per module (toward 50 genuine
+// SEGC v2.4 laws engine (re-audited v2.4: standard Algerian-university notation): expanded ملخص القوانين per module (toward 50 genuine
 // laws/rules where the field has them; honest count otherwise — never padded),
 // standard symbols as taught in Algerian universities, symbols glossary first.
 // Banks are original SEGC content; formulas are standard and unchanged.
@@ -31,6 +31,13 @@ const COMBOS = {
 
 export function lawBankKeyFor(mod) {
   const n = mod.name;
+  // v2.4 new modules: field bank wins over generic «رقمي/بيانات» wording.
+  if (/الأمن السيبراني/.test(n)) return 'it';
+  if (/تحليل البيانات|تحليلات/.test(n)) return 'stats';
+  if (/تسويق|التجارة الإلكترونية|تجربة الزبون/.test(n)) return 'marketing';
+  if (/محاسبة|تدقيق/.test(n)) return 'accounting';
+  if (/الاقتصاد الرقمي|اقتصاد المنصات|سياسات.*رقمية|الذكاء الاصطناعي في الاقتصاد/.test(n)) return 'macro';
+  if (/ابتكار|الموارد البشرية|الذكاء الاصطناعي في التسيير/.test(n)) return 'management';
   if (/لغة أجنبية|لغة/.test(n)) return 'language';
   if (/إعلام آلي|بيانات|ذكاء اصطناعي|نظم معلومات|رقمي|برمجيات|تجارة إلكترونية|إدارة الأعمال الرقمية|تسويق رقمي/.test(n) && !/تسويق رقمي|تجارة إلكترونية/.test(n)) return 'it';
   if (/منهجية|بحث|مذكرة|تربص|حلقة|توثيق/.test(n)) return 'method';
@@ -90,7 +97,7 @@ export function moduleLaws(mod) {
   const glossary = [...glossaryMap.entries()].map(([symbol, meaning]) => ({ symbol, meaning }));
   const result = {
     title: `ملخص قوانين ${mod.name} — السداسي ${mod.semester}`,
-    note: `قوانين وقواعد هذا المقياس في سداسيه (${laws.length} قانونًا/قاعدة حقيقية من مجاله، دون حشو). الرموز بالصيغة المعتادة في الجامعات الجزائرية. النسب والجداول الجبائية والتنظيمية تتغير بقوانين المالية، فتحقق من آخر تحديث ومن أستاذك.`,
+    note: `قوانين وقواعد هذا المقياس في سداسيه (${laws.length} قانونًا/قاعدة حقيقية من مجاله، دون حشو). صيغ قياسية برموز معتادة في تدريس المقاييس بالجامعات الجزائرية (PIB، IPC، TVA، IBS، IRG، TAP، FR/BFR/TN، VAN/TRI، CMPC، SCF، IAS/IFRS) — ليست اعتمادًا رسميًا من كل جامعة على حدة. النسب والجداول الجبائية والتنظيمية تتغير بقوانين المالية، فتحقق من آخر تحديث ومن أستاذك.`,
     laws,
     glossary,
     count: laws.length,

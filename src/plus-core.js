@@ -281,31 +281,49 @@ export function badgesFor(stats) {
 // Leaderboard of top sharers from cloud/local shared data. Points here are
 // sharing-activity points only (tests/summaries are local to each device).
 export function buildLeaderboard(shared, student) {
+  // Aggregate by username: since v2.1.0 name-only entry, one student can
+  // have a profile row per device under the same username.
   const people = new Map();
+  const keyOf = (id, username) => (username ? `u:${String(username).toLowerCase()}` : `id:${id}`);
   const ensure = (id, name, username) => {
-    if (!people.has(id)) {
-      people.set(id, { id, name: name || username || 'طالب', username: username || '', shares: 0, likesReceived: 0, commentsReceived: 0, commentsMade: 0 });
+    const key = keyOf(id, username);
+    if (!people.has(key)) {
+      people.set(key, { id, ids: new Set(), name: name || username || 'طالب', username: username || '', shares: 0, likesReceived: 0, commentsReceived: 0, commentsMade: 0 });
     }
-    return people.get(id);
+    const person = people.get(key);
+    if (id) person.ids.add(id);
+    if (!person.username && username) person.username = username;
+    if ((person.name === 'طالب' || !person.name) && name) person.name = name;
+    return person;
   };
   const ownerOf = new Map();
   for (const item of shared?.items || []) {
-    if (!item.publisherId) continue;
-    ownerOf.set(item.id, item.publisherId);
-    ensure(item.publisherId, item.publisher, item.publisherUsername).shares += 1;
+    if (!item.publisherId && !item.publisherUsername) continue;
+    const person = ensure(item.publisherId, item.publisher, item.publisherUsername);
+    ownerOf.set(item.id, person);
+    person.shares += 1;
   }
   for (const l of shared?.likes || []) {
     const owner = ownerOf.get(l.itemId);
-    if (owner && owner !== l.studentId) ensure(owner).likesReceived += 1;
+    if (owner && !owner.ids.has(l.studentId)) owner.likesReceived += 1;
   }
   for (const c of shared?.comments || []) {
-    if (c.authorId) ensure(c.authorId, c.author, c.authorUsername).commentsMade += 1;
+    if (c.authorId || c.authorUsername) ensure(c.authorId, c.author, c.authorUsername).commentsMade += 1;
     const owner = ownerOf.get(c.itemId);
-    if (owner && owner !== c.authorId) ensure(owner).commentsReceived += 1;
+    if (owner && !owner.ids.has(c.authorId)
+      && !(c.authorUsername && owner.username
+        && c.authorUsername.toLowerCase() === owner.username.toLowerCase())) {
+      owner.commentsReceived += 1;
+    }
   }
-  if (student && !people.has(student.id)) ensure(student.id, student.name, student.username);
+  if (student) ensure(student.id, student.name, student.username);
+  const myUsername = String(student?.username || '').toLowerCase();
   const rows = [...people.values()]
-    .map((p) => ({ ...p, points: sharingPoints(p), isMe: p.id === student?.id }))
+    .map((p) => ({
+      ...p, points: sharingPoints(p),
+      isMe: p.ids.has(student?.id)
+        || Boolean(myUsername && p.username.toLowerCase() === myUsername),
+    }))
     .sort((a, b) => b.points - a.points || b.shares - a.shares);
   rows.forEach((r, i) => { r.rank = i + 1; });
   return rows;

@@ -3,11 +3,11 @@
 -- Then create a public Storage bucket named: segc-files
 -- (Dashboard > Storage > New bucket > name "segc-files" > Public bucket ON)
 --
--- LOGIN IS USERNAME + PASSWORD ONLY (no email for students):
--- The app maps each username internally to a synthetic address
--- username@users.segc.app for Supabase Auth; students never see or use it.
--- REQUIRED Auth setting: Dashboard > Authentication > Providers > Email >
--- turn "Confirm email" OFF (otherwise synthetic addresses cannot confirm).
+-- ENTRY IS USERNAME ONLY (v2.1.0: no password, no email for students):
+-- Each device silently gets an anonymous Supabase session and its own
+-- profiles row with the chosen username; entering an existing username
+-- adopts that public identity. REQUIRED Auth setting: Dashboard >
+-- Authentication > Providers > Anonymous sign-ins = ON.
 -- Do NOT enable Google or any other provider for this app.
 
 create extension if not exists pgcrypto;
@@ -198,8 +198,10 @@ alter table public.profiles add column if not exists username text not null defa
 update public.profiles
   set username = lower(split_part(email, '@', 1))
   where (username is null or username = '') and email <> '';
-create unique index if not exists profiles_username_unique
-  on public.profiles (lower(username)) where username <> '';
+-- v2.1.0 name-only: one username may have a profile row per device.
+drop index if exists public.profiles_username_unique;
+create index if not exists profiles_username_lookup
+  on public.profiles (lower(username));
 
 create or replace function public.is_admin()
 returns boolean language sql stable security definer as $$
@@ -354,6 +356,9 @@ alter default privileges in schema public grant usage, select on sequences to an
 create or replace function public.handle_new_user()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
+  if coalesce(new.is_anonymous, false) or coalesce(new.email, '') = '' then
+    return new; -- name-only anonymous user: app inserts the chosen-name row
+  end if;
   insert into public.profiles (id, username, name, email, university, level, dept_id, specialty, role, active)
   values (
     new.id,
@@ -394,3 +399,8 @@ create policy "comments delete own or admin" on public.comments for delete
   using (auth.uid() = author_id or public.is_admin()
     or exists (select 1 from public.posts p where p.id = post_id and p.author_id = auth.uid()));
 grant select, insert, update, delete on public.posts, public.comments, public.likes, public.reports to authenticated;
+
+-- ============ v2.1.0 username-only entry (see supabase/name-only.sql) ============
+-- Existing deployments: run supabase/name-only.sql once. Fresh installs
+-- from this file already include the lookup index + anon-safe trigger;
+-- just enable Anonymous sign-ins in Authentication > Providers.

@@ -1,16 +1,18 @@
 // Data layer with two modes:
 //  1) Supabase mode — when VITE_SUPABASE_URL + VITE_SUPABASE_ANON_KEY are set:
-//     username + password only for students. Supabase Auth internally receives
-//     a synthetic address (username@users.segc.app) that is never shown.
+//     USERNAME ONLY for students (v2.1.0, no password, no email). A silent
+//     anonymous Supabase session per device satisfies RLS (authenticated
+//     role); the chosen username is the public identity.
 //  2) Local mode (default) — everything in localStorage/IndexedDB on this
 //     device, so the site works immediately with NO Muse login and no keys.
 //     Clearly labeled in the UI; data does not sync between devices/students.
 import { createClient } from '@supabase/supabase-js';
 import { decodeGalleryBody, encodeGalleryBody } from './gallery-core.js';
 import { decodePostBody, encodePostBody } from './posts-core.js';
+import { publicStudent, rankStudents, stripAt } from './people-core.js';
 
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
-const SUPABASE_ANON = import.meta.env.VITE_SUPABASE_ANON_KEY;
+const SUPABASE_URL = (import.meta.env || {}).VITE_SUPABASE_URL;
+const SUPABASE_ANON = (import.meta.env || {}).VITE_SUPABASE_ANON_KEY;
 export const supabaseMode = Boolean(SUPABASE_URL && SUPABASE_ANON);
 export const supabase = supabaseMode ? createClient(SUPABASE_URL, SUPABASE_ANON) : null;
 
@@ -51,58 +53,66 @@ export function saveDb(db) {
 }
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 
-async function hashPassword(password, salt) {
-  const data = new TextEncoder().encode(salt + ':' + password);
-  const digest = await crypto.subtle.digest('SHA-256', data);
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-// ---- Username auth (no email shown to students) ----
+// ---- Username-only entry (no password, no email) ----
 export const USERNAME_RE = /^[A-Za-z0-9_.]{3,20}$/;
-export function normalizeUsername(username) { return String(username || '').trim().toLowerCase(); }
+export function normalizeUsername(username) { return String(username || '').trim().replace(/^@+/, '').toLowerCase(); }
 export function validateUsername(username) {
   const u = normalizeUsername(username);
   if (!USERNAME_RE.test(u)) throw new Error('اسم المستخدم يجب أن يكون من 3 إلى 20 حرفاً: حروف إنجليزية أو أرقام أو _ أو نقطة فقط.');
   return u;
 }
-export function validatePassword(password) {
-  if (!password || password.length < 6) throw new Error('كلمة السر يجب أن تكون 6 أحرف على الأقل.');
-}
 export const syntheticEmail = (username) => `${normalizeUsername(username)}@users.segc.app`;
 
-export async function localRegister(db, { username, name, password, university, level, deptId, specialty }) {
-  username = validateUsername(username); validatePassword(password);
-  if (db.students.some((s) => normalizeUsername(s.username) === username)) {
-    throw new Error('اسم المستخدم هذا مستعمل من قبل. اختر اسماً آخر أو سجّل الدخول.');
-  }
-  const salt = uid();
-  const student = {
-    id: uid(), username, name: (name || '').trim() || username, salt,
-    passHash: await hashPassword(password, salt),
-    university, level, deptId, specialty, avatar: '', role: 'student', active: true,
-    createdAt: new Date().toISOString(),
-  };
-  db.students.push(student);
-  db.session = { studentId: student.id, token: uid() + uid() };
-  saveDb(db);
-  return student;
+// Re-key local records from any previous local identity with the same
+// username to the current student id, so progress survives the move from
+// password accounts / another device profile row to name-only entry.
+export function migrateLocalIdentity(db, student) {
+  const username = normalizeUsername(student.username);
+  const oldIds = new Set((db.students || [])
+    .filter((x) => normalizeUsername(x.username) === username && x.id !== student.id)
+    .map((x) => x.id));
+  if (!oldIds.size) return db;
+  const remap = (rows, keys) => (rows || []).forEach((r) => keys.forEach((k) => {
+    if (oldIds.has(r[k])) r[k] = student.id;
+  }));
+  remap(db.attempts, ['studentId']);
+  remap(db.saves, ['studentId']);
+  remap(db.likes, ['studentId']);
+  remap(db.sharedLikes, ['studentId']);
+  remap(db.posts, ['authorId']);
+  remap(db.comments, ['authorId']);
+  remap(db.sharedItems, ['publisherId']);
+  remap(db.sharedComments, ['authorId']);
+  remap(db.files, ['publisherId']);
+  remap(db.books, ['publisherId', 'studentId']);
+  db.students = (db.students || []).filter((x) => !oldIds.has(x.id));
+  return db;
 }
-export async function localLogin(db, username, password) {
+
+export function localUsernameExists(db, username) {
+  const u = normalizeUsername(username);
+  return (db.students || []).some((x) => normalizeUsername(x.username) === u);
+}
+
+// Name-only local entry: existing username enters as that student; a new
+// username creates the local profile from the registration fields.
+export function localEnter(db, { username, name, university, level, deptId, specialty }) {
   username = validateUsername(username);
-  const student = db.students.find((s) => normalizeUsername(s.username) === username);
-  if (!student) throw new Error('لا يوجد حساب بهذا اسم المستخدم.');
-  if (!student.active) throw new Error('هذا الحساب موقوف. اتصل بالإدارة.');
-  if ((await hashPassword(password, student.salt)) !== student.passHash) throw new Error('كلمة السر غير صحيحة.');
+  let student = db.students.find((x) => normalizeUsername(x.username) === username);
+  const isNew = !student;
+  if (isNew) {
+    student = {
+      id: uid(), username, name: (name || '').trim() || username,
+      university, level, deptId, specialty, avatar: '', role: 'student', active: true,
+      createdAt: new Date().toISOString(),
+    };
+    db.students.push(student);
+  }
+  if (student.active === false) throw new Error('هذا الحساب موقوف. اتصل بالإدارة.');
+  migrateLocalIdentity(db, student);
   db.session = { studentId: student.id, token: uid() + uid() };
   saveDb(db);
-  return student;
-}
-export async function localChangePassword(db, student, oldPass, newPass) {
-  validatePassword(newPass);
-  if ((await hashPassword(oldPass, student.salt)) !== student.passHash) throw new Error('كلمة السر الحالية غير صحيحة.');
-  student.salt = uid();
-  student.passHash = await hashPassword(newPass, student.salt);
-  saveDb(db);
+  return { student, isNew };
 }
 
 // ---- IndexedDB file blobs (local mode) ----
@@ -131,64 +141,93 @@ export async function getFileBlob(id) {
   });
 }
 
-// ---- Supabase-mode helpers (username mapped to synthetic email) ----
-function mapAuthError(error, registering) {
-  const msg = String(error?.message || '');
-  if (/already registered|already exists|duplicate/i.test(msg)) {
-    return new Error('اسم المستخدم هذا مستعمل من قبل. اختر اسماً آخر أو سجّل الدخول.');
-  }
-  if (/invalid login credentials/i.test(msg)) return new Error('اسم المستخدم أو كلمة السر غير صحيحة.');
-  if (/password/i.test(msg) && /least|short|weak/i.test(msg)) return new Error('كلمة السر يجب أن تكون 6 أحرف على الأقل.');
-  if (/email.*confirm|confirm.*email/i.test(msg)) {
-    return new Error('إعداد Supabase يحتاج إيقاف تأكيد البريد (Confirm email OFF) لأن الدخول باسم المستخدم فقط.');
-  }
-  return new Error(registering ? 'تعذر إنشاء الحساب. حاول مجدداً.' : 'تعذر تسجيل الدخول. حاول مجدداً.');
+// ---- Supabase-mode helpers (username-only, silent anonymous session) ----
+// Each device gets an anonymous auth user (authenticated role for RLS) and
+// its own profiles row carrying the chosen username. Entering an existing
+// username adopts that public identity (name/study info) on this device —
+// Omar explicitly chose name-only entry, so there is no password check.
+// New device rows are always role 'student': adopting a name never grants
+// admin. Requires supabase/name-only.sql (drops the username unique index
+// so one username can have a profile row per device; FKs from posts /
+// shared_items to profiles keep working with author_id = anon uid).
+const PROFILE_COLS = 'id,username,name,email,university,level,dept_id,specialty,role,active,avatar,created_at';
+
+async function canonicalProfile(username) {
+  const { data, error } = await supabase.from('profiles')
+    .select(PROFILE_COLS).ilike('username', username)
+    .order('created_at', { ascending: true }).limit(1);
+  if (error) throw error;
+  return (data || [])[0] || null;
 }
-export async function supabaseRegister({ username, name, password, university, level, deptId, specialty }) {
-  username = validateUsername(username); validatePassword(password);
-  // Friendly pre-check (unique index in DB is the real guard).
-  const { data: existing } = await supabase.from('profiles').select('id').eq('username', username).maybeSingle();
-  if (existing) throw new Error('اسم المستخدم هذا مستعمل من قبل. اختر اسماً آخر أو سجّل الدخول.');
-  const { data, error } = await supabase.auth.signUp({
-    email: syntheticEmail(username), password,
-    options: { data: { username, name: (name || '').trim() || username } },
-  });
-  if (error) throw mapAuthError(error, true);
-  const user = data.user;
-  if (!user) throw new Error('تعذر إنشاء الحساب. حاول مجدداً.');
-  if (!data.session) {
-    throw new Error('إعداد Supabase يحتاج إيقاف تأكيد البريد (Authentication > Providers > Email > Confirm email OFF) لأن الدخول باسم المستخدم فقط.');
-  }
-  const { error: pErr } = await supabase.from('profiles').upsert({
-    id: user.id, username, name: (name || '').trim() || username,
-    email: syntheticEmail(username), university, level, dept_id: deptId, specialty,
-    role: 'student', active: true,
-  });
-  if (pErr) {
-    if (/duplicate|unique/i.test(pErr.message || '')) throw new Error('اسم المستخدم هذا مستعمل من قبل. اختر اسماً آخر أو سجّل الدخول.');
-    throw pErr;
-  }
-  return user;
+export async function supabaseUsernameExists(username) {
+  return Boolean(await canonicalProfile(validateUsername(username)));
 }
-export async function supabaseLogin(username, password) {
+
+async function ensureAnonUser() {
+  const { data } = await supabase.auth.getSession();
+  const user = data.session?.user;
+  if (user) return user;
+  const { data: anon, error } = await supabase.auth.signInAnonymously();
+  if (error || !anon.user) {
+    throw new Error('تعذر الدخول. تأكد أن الدخول المجهول مفعّل في Supabase (Authentication > Providers > Anonymous sign-ins).');
+  }
+  return anon.user;
+}
+
+export async function supabaseEnter({ username, name, university, level, deptId, specialty }) {
   username = validateUsername(username);
-  const { data, error } = await supabase.auth.signInWithPassword({
-    email: syntheticEmail(username), password,
-  });
-  if (error) throw mapAuthError(error, false);
-  return data.user;
+  let user = await ensureAnonUser();
+  // A pre-v2.1 password session: same username keeps its profile/role;
+  // a different username means switching identity -> fresh anon session.
+  if (!user.is_anonymous) {
+    const own = await supabaseProfile(user.id);
+    if (own && normalizeUsername(own.username) === username) {
+      if (own.active === false) { await supabase.auth.signOut(); throw new Error('هذا الحساب موقوف. اتصل بالإدارة.'); }
+      return { student: profileToStudent(own), isNew: false };
+    }
+    await supabase.auth.signOut();
+    user = await ensureAnonUser();
+  }
+  const canonical = await canonicalProfile(username);
+  if (canonical && canonical.active === false) throw new Error('هذا الحساب موقوف. اتصل بالإدارة.');
+  const { data: own } = await supabase.from('profiles')
+    .select(PROFILE_COLS).eq('id', user.id).maybeSingle();
+  if (own && normalizeUsername(own.username) === username) {
+    return { student: profileToStudent(own), isNew: false };
+  }
+  const row = {
+    id: user.id, username,
+    name: canonical?.name || (name || '').trim() || username,
+    email: syntheticEmail(username),
+    university: canonical?.university || university || 'general',
+    level: canonical?.level || level || '1L',
+    dept_id: canonical?.dept_id || deptId || 'econ',
+    specialty: canonical?.specialty || specialty || 'جذع مشترك',
+    role: 'student', active: true,
+  };
+  const { data: saved, error } = await supabase.from('profiles')
+    .upsert(row, { onConflict: 'id' }).select(PROFILE_COLS).single();
+  if (error) {
+    if (/duplicate|unique/i.test(error.message || '')) {
+      throw new Error('الدخول بالاسم يحتاج تفعيلاً لمرة واحدة في قاعدة البيانات (supabase/name-only.sql). اتصل بالإدارة.');
+    }
+    throw error;
+  }
+  return { student: profileToStudent(saved), isNew: !canonical };
 }
+
 export async function supabaseProfile(userId) {
   const { data } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle();
   if (data) return data;
-  // Self-heal: auth account exists but profile row is missing (e.g. created
-  // before table grants were fixed). Create it from auth metadata so
-  // publishing shared files/lessons (FK to profiles) works.
+  // Self-heal only legacy password accounts (synthetic email + metadata).
+  // Anonymous users without a profile row have not chosen a username yet:
+  // return null so the gate asks for the name.
   const { data: auth } = await supabase.auth.getUser();
   const user = auth?.user;
-  if (!user || user.id !== userId) return null;
+  if (!user || user.id !== userId || user.is_anonymous || !user.email) return null;
   const meta = user.user_metadata || {};
   const username = meta.username || String(user.email || '').split('@')[0];
+  if (!username) return null;
   const row = {
     id: user.id, username, name: meta.name || username,
     email: user.email || syntheticEmail(username),
@@ -337,4 +376,55 @@ export async function supabaseReportPost(postId, title, reportedBy) {
   const { error } = await supabase.from('reports')
     .insert({ post_id: postId, title, reported_by: reportedBy, status: 'جديد' });
   if (error) throw error;
+}
+
+// ---- Student search & public profiles (cloud) ----
+// Only public columns are selected — never email. profiles read policy
+// already allows authenticated select, so no SQL change is needed.
+const PUBLIC_PROFILE_COLS = 'id,username,name,university,level,dept_id,specialty,role,active,created_at';
+let profilesCache = { at: 0, rows: null };
+
+export async function supabaseSearchStudents(query) {
+  const q = stripAt(query);
+  if (q.length < 2) return [];
+  // The student directory is small (hundreds): fetch public profiles once
+  // (60s cache) and rank client-side so Arabic name matching can ignore
+  // diacritics and ة/ه, ي/ى, hamza forms — something ilike cannot do.
+  if (!profilesCache.rows || Date.now() - profilesCache.at > 60000) {
+    const { data, error } = await supabase.from('profiles')
+      .select(PUBLIC_PROFILE_COLS).eq('active', true).limit(1000);
+    if (error) throw error;
+    profilesCache = { at: Date.now(), rows: (data || []).map(publicStudent) };
+  }
+  return rankStudents(profilesCache.rows, q);
+}
+
+export async function supabaseStudentProfile({ id, username }) {
+  let query = supabase.from('profiles').select(PUBLIC_PROFILE_COLS);
+  query = id ? query.eq('id', id) : query.ilike('username', stripAt(username)).order('created_at', { ascending: true }).limit(1);
+  const { data: profile, error } = await query.maybeSingle();
+  if (error) throw error;
+  if (!profile) return null;
+  const person = publicStudent(profile);
+  const [posts, shared, postComments, sharedComments, postLikes, sharedLikes] = await Promise.all([
+    supabase.from('posts').select('*').eq('author_id', person.id)
+      .order('created_at', { ascending: false }).limit(50),
+    supabase.from('shared_items').select('*').eq('publisher_id', person.id)
+      .order('created_at', { ascending: false }).limit(50),
+    supabase.from('comments').select('id', { count: 'exact', head: true }).eq('author_id', person.id),
+    supabase.from('shared_comments').select('id', { count: 'exact', head: true }).eq('author_id', person.id),
+    supabase.from('likes').select('post_id'),
+    supabase.from('shared_likes').select('item_id'),
+  ]);
+  const myPostIds = new Set((posts.data || []).map((p) => p.id));
+  const myItemIds = new Set((shared.data || []).map((i) => i.id));
+  const people = { [person.id]: { name: person.name, username: person.username } };
+  return {
+    person,
+    posts: (posts.data || []).map((r) => postRowToPost(r, people)),
+    shared: (shared.data || []).map(sharedRowToItem),
+    commentsMade: (postComments.count || 0) + (sharedComments.count || 0),
+    likesReceived: (postLikes.data || []).filter((l) => myPostIds.has(l.post_id)).length
+      + (sharedLikes.data || []).filter((l) => myItemIds.has(l.item_id)).length,
+  };
 }

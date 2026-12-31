@@ -5,7 +5,7 @@ import {
   generateQuestions, moduleLessons, moduleChapters,
 } from './catalog.js';
 import {
-  loadDb, saveDb, uid, supabaseMode, supabase, localChangePassword,
+  loadDb, saveDb, uid, supabaseMode, supabase,
   storeFileBlob, getFileBlob, supabaseProfile, profileToStudent, supabaseUploadFile,
   supabaseFetchShared, supabaseFetchPosts,
 } from './store.js';
@@ -108,7 +108,7 @@ export default function App() {
     window.addEventListener('beforeinstallprompt', handler);
     return () => window.removeEventListener('beforeinstallprompt', handler);
   }, []);
-  // Supabase session restore (username account; session persists)
+  // Supabase session restore (name-only; anon session + profile persists)
   useEffect(() => {
     if (!supabaseMode) return;
     let alive = true;
@@ -124,8 +124,12 @@ export default function App() {
               d.students = [...d.students.filter((x) => x.id !== student.id), student];
               d.session = { studentId: student.id };
             });
-          } else {
+          } else if (student && !student.active) {
             await supabase.auth.signOut();
+            update((d) => { d.session = null; });
+          } else {
+            // Anonymous session without a chosen username yet: keep the
+            // session for the gate, show the name-only entry screen.
             update((d) => { d.session = null; });
           }
         } else {
@@ -491,7 +495,7 @@ export default function App() {
             specialtiesOf={specialtiesOf} questionsOf={questionsOf} setNotice={setNotice} />
         )}
         <footer className="app-footer">
-          <span>SEGC v2.0.0 — المنصة الجامعية الرقمية، من مجموعة VISION &amp; ELITE DZ</span>
+          <span>SEGC v2.1.0 — المنصة الجامعية الرقمية، من مجموعة VISION &amp; ELITE DZ</span>
           <span className="app-footer-links">
             <button type="button" className="btn ghost small" onClick={() => go('about')}>
               <Icon name="info" size={15} /> {t(lang, 'about')}
@@ -1938,9 +1942,6 @@ function Account({ db, update, student, universities, specialtiesOf, setNotice, 
     level: student.level || '1L', deptId: student.deptId || 'econ',
     specialty: student.specialty || 'جذع مشترك',
   });
-  const [oldPass, setOldPass] = useState('');
-  const [newPass, setNewPass] = useState('');
-  const [err, setErr] = useState('');
   const set = (k, v) => setForm({ ...form, [k]: v });
   const attempts = db.attempts.filter((a) => a.studentId === student.id);
   const avg = attempts.length ? (attempts.reduce((a, x) => a + x.score20, 0) / attempts.length).toFixed(2) : '—';
@@ -1948,7 +1949,7 @@ function Account({ db, update, student, universities, specialtiesOf, setNotice, 
     <>
       <h1>حسابي</h1>
       <div className="notice">
-        حسابك هو حساب <b>SEGC</b> باسم المستخدم وكلمة السر فقط، دون بريد إلكتروني.
+        حسابك هو حساب <b>SEGC</b> باسم المستخدم فقط، دون كلمة سر ودون بريد إلكتروني. احفظ اسمك الخاص: به تدخل من أي جهاز.
         {supabaseMode
           ? ' الحساب والمشاركات محفوظة سحابياً عبر Supabase وتظهر لبقية الطلبة.'
           : ' الوضع الحالي محلي: الحساب والمشاركات على هذا الجهاز حتى يتم ربط Supabase، وعندها تتشارك بين كل الطلبة والأجهزة.'}
@@ -2028,33 +2029,6 @@ function Account({ db, update, student, universities, specialtiesOf, setNotice, 
           }
           setNotice('حُفظ ملفك الدراسي.');
         }}>حفظ الملف</button>
-      </div>
-      <div className="card" style={{ marginTop: 14 }}>
-        <h3>تغيير كلمة السر</h3>
-        {err && <div className="error">{err}</div>}
-        {!supabaseMode && <><label>كلمة السر الحالية</label>
-          <input type="password" dir="ltr" value={oldPass} onChange={(e) => setOldPass(e.target.value)} /></>}
-        <label>كلمة السر الجديدة</label>
-        <input type="password" dir="ltr" value={newPass} onChange={(e) => setNewPass(e.target.value)} />
-        <button className="btn secondary" onClick={async () => {
-          setErr('');
-          try {
-            if (newPass.length < 6) throw new Error('كلمة السر الجديدة يجب أن تكون 6 أحرف على الأقل.');
-            if (supabaseMode) {
-              const { error } = await supabase.auth.updateUser({ password: newPass });
-              if (error) throw error;
-            } else {
-              const next = JSON.parse(JSON.stringify(db));
-              const x = next.students.find((y) => y.id === student.id);
-              await localChangePassword(next, x, oldPass, newPass);
-              saveDb(next);
-              update((d) => { Object.assign(d, next); });
-            }
-            setOldPass(''); setNewPass('');
-            setNotice('غُيّرت كلمة السر بنجاح.');
-          } catch (e) { setErr(e.message); }
-        }}>تغيير كلمة السر</button>
-        <p className="muted">احفظ كلمة سرك جيداً: دون بريد إلكتروني لا توجد استعادة تلقائية، والإدارة وحدها تستطيع إعادة تعيينها في الوضع السحابي.</p>
       </div>
     </>
   );

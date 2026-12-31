@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DEPARTMENTS, LEVELS } from './catalog.js';
 import {
-  uid, supabaseMode, supabase, localRegister, localLogin, supabaseRegister, supabaseLogin,
-  supabaseProfile, profileToStudent, storeFileBlob, getFileBlob, supabaseUploadFile,
-  supabaseRemoveFile, supabaseFetchShared, supabaseInsertShared, saveDb,
+  uid, supabaseMode, localEnter, localUsernameExists, supabaseEnter,
+  supabaseUsernameExists, migrateLocalIdentity, storeFileBlob, getFileBlob,
+  supabaseUploadFile, supabaseRemoveFile, supabaseFetchShared, supabaseInsertShared, saveDb,
 } from './store.js';
 import { Icon, IconTile } from './icons.jsx';
 import { isFavorite, toggleFavorite } from './elegance-core.js';
@@ -12,45 +12,46 @@ import { MAX_IMAGES, MAX_FILE_BYTES, validateImages, compressImage } from './gal
 const deptName = (id) => DEPARTMENTS.find((d) => d.id === id)?.name || id || '';
 export const SHARED_KINDS = ['محاضرة', 'ملخص', 'تمرين', 'موضوع امتحان', 'حل', 'كتاب', 'أخرى'];
 
-// ---------------- Login gate: username + password only ----------------
+// ---------------- Entry gate: username only (no password) ----------------
 export function AuthGate({ db, update, universities, specialtiesOf, theme, setTheme, onAuthed }) {
-  const [mode, setMode] = useState('login');
+  const [step, setStep] = useState('username'); // username -> register (new name)
   const [busy, setBusy] = useState(false);
-  const [, setFavTick] = useState(0);
   const [err, setErr] = useState('');
   const [form, setForm] = useState({
-    username: '', password: '', name: '', university: universities[0] || '',
+    username: '', name: '', university: universities[0] || '',
     level: '1L', deptId: 'econ', specialty: 'جذع مشترك',
   });
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+
+  const enter = async () => {
+    if (supabaseMode) {
+      const { student } = await supabaseEnter(form);
+      if (!student.active) throw new Error('هذا الحساب موقوف. اتصل بالإدارة.');
+      update((d) => {
+        migrateLocalIdentity(d, student);
+        d.students = [...d.students.filter((x) => x.id !== student.id), student];
+        d.session = { studentId: student.id };
+      });
+    } else {
+      const next = JSON.parse(JSON.stringify(db));
+      const { student } = localEnter(next, form);
+      saveDb(next);
+      update((d) => { Object.assign(d, next); });
+    }
+    onAuthed?.();
+  };
 
   const submit = async (e) => {
     e.preventDefault();
     setErr(''); setBusy(true);
     try {
-      if (supabaseMode) {
-        const user = mode === 'register'
-          ? await supabaseRegister(form)
-          : await supabaseLogin(form.username, form.password);
-        const profile = await supabaseProfile(user.id);
-        const student = profileToStudent(profile) || {
-          id: user.id, username: form.username.trim().toLowerCase(),
-          name: form.name || form.username, university: form.university, level: form.level,
-          deptId: form.deptId, specialty: form.specialty, role: 'student', active: true, avatar: '',
-        };
-        if (!student.active) { await supabase.auth.signOut(); throw new Error('هذا الحساب موقوف. اتصل بالإدارة.'); }
-        update((d) => {
-          d.students = [...d.students.filter((s) => s.id !== student.id), student];
-          d.session = { studentId: student.id };
-        });
-      } else {
-        const next = JSON.parse(JSON.stringify(db));
-        if (mode === 'register') await localRegister(next, form);
-        else await localLogin(next, form.username, form.password);
-        saveDb(next);
-        update((d) => { Object.assign(d, next); });
+      if (step === 'username') {
+        const exists = supabaseMode
+          ? await supabaseUsernameExists(form.username)
+          : localUsernameExists(db, form.username);
+        if (!exists) { setStep('register'); return; }
       }
-      onAuthed?.();
+      await enter();
     } catch (ex) {
       setErr(ex.message || 'حدث خطأ. حاول مجدداً.');
     } finally { setBusy(false); }
@@ -70,33 +71,21 @@ export function AuthGate({ db, update, universities, specialtiesOf, theme, setTh
           <span><Icon name="book-open" size={16} /> محاضرات وملخصات ومكتبة</span>
         </div>
         <p className="auth-note">
-          الدخول إلى التطبيق يكون بحساب SEGC فقط: <b>اسم مستخدم وكلمة سر</b>، دون بريد إلكتروني.
+          الدخول <b>بالاسم فقط — دون كلمة سر ودون بريد إلكتروني</b>. اختر اسمًا خاصًا بك واحفظه:
+          به تدخل من أي جهاز وتظهر منشوراتك ومشاركاتك باسمه.
           {supabaseMode
-            ? ' حسابك ومشاركاتك محفوظة سحابياً وتظهر لبقية الطلبة.'
+            ? ' مشاركاتك محفوظة سحابياً وتظهر لبقية الطلبة.'
             : ' الوضع الحالي محلي على هذا الجهاز؛ المشاركة بين الأجهزة تتفعّل بعد ربط Supabase.'}
         </p>
-        <div className="tabs auth-tabs" role="tablist">
-          <button type="button" role="tab" aria-selected={mode === 'login'}
-            className={`tab ${mode === 'login' ? 'active' : ''}`} onClick={() => { setMode('login'); setErr(''); }}>
-            تسجيل الدخول
-          </button>
-          <button type="button" role="tab" aria-selected={mode === 'register'}
-            className={`tab ${mode === 'register' ? 'active' : ''}`} onClick={() => { setMode('register'); setErr(''); }}>
-            إنشاء حساب
-          </button>
-        </div>
         <form onSubmit={submit}>
           {err && <div className="error" role="alert">{err}</div>}
           <label htmlFor="auth-username">اسم المستخدم</label>
           <input id="auth-username" dir="ltr" autoComplete="username" value={form.username}
-            onChange={(e) => set('username', e.target.value)} placeholder="مثال: omar_2026" required />
-          <label htmlFor="auth-password">كلمة السر</label>
-          <input id="auth-password" type="password" dir="ltr"
-            autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-            value={form.password} onChange={(e) => set('password', e.target.value)}
-            placeholder="6 أحرف على الأقل" required />
-          {mode === 'register' && (
+            onChange={(e) => { set('username', e.target.value); setStep('username'); }}
+            placeholder="مثال: omar_2026" required autoFocus />
+          {step === 'register' && (
             <>
+              <p className="auth-note">هذا الاسم جديد. أكمل معلوماتك مرة واحدة ثم ادخل:</p>
               <label htmlFor="auth-name">الاسم الكامل (اختياري)</label>
               <input id="auth-name" autoComplete="name" value={form.name}
                 onChange={(e) => set('name', e.target.value)} placeholder="يظهر بجانب منشوراتك" />
@@ -121,13 +110,13 @@ export function AuthGate({ db, update, universities, specialtiesOf, theme, setTh
               </div>
               <label>التخصص</label>
               <select value={form.specialty} onChange={(e) => set('specialty', e.target.value)}>
-                {specialtiesOf(form.deptId).map((s) => <option key={s}>{s}</option>)}
+                {specialtiesOf(form.deptId).map((x) => <option key={x}>{x}</option>)}
               </select>
             </>
           )}
           <button className="btn auth-submit" type="submit" disabled={busy}>
-            <Icon name="lock" size={18} />
-            {busy ? 'جارٍ التحقق…' : mode === 'register' ? 'إنشاء الحساب والدخول' : 'تسجيل الدخول'}
+            <Icon name="user" size={18} />
+            {busy ? 'جارٍ الدخول…' : step === 'register' ? 'إنشاء والدخول' : 'دخول'}
           </button>
         </form>
         <button type="button" className="btn ghost small auth-theme"
@@ -175,6 +164,7 @@ export function SharedPage({ db, update, student, modules, specialtiesOf, setNot
   const [openBody, setOpenBody] = useState('');
   const [commentText, setCommentText] = useState({});
   const [busy, setBusy] = useState(false);
+  const [, setFavTick] = useState(0);
   const [images, setImages] = useState([]); // [{file, preview}]
   const [gallery, setGallery] = useState(null); // {item, urls:[], index}
   const fileRef = useRef(null);

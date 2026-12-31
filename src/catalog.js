@@ -283,14 +283,20 @@ export function moduleChapters(mod) {
   ];
 }
 
+// 10 lectures per module (v2.2). Full structured lecture content lives in
+// lectures-core.js (lazy); this lightweight list feeds summaries/progress.
 export function moduleLessons(mod) {
   const concepts = [...(CONCEPTS[mod.deptId] || []), ...CONCEPTS.general];
-  return moduleChapters(mod).map((title, i) => ({
-    id: `${mod.id}-lesson-${i + 1}`,
-    title,
-    summary: `يتناول هذا الدرس ${title}، مع التركيز على المفاهيم الجوهرية وربطها بأمثلة من الواقع الجزائري، وتمارين تطبيقية وأسئلة مراجعة في نهاية الدرس.`,
-    concepts: concepts.slice(i * 3, i * 3 + 3).map(([term, def]) => ({ term, def })),
-  }));
+  const chapters = moduleChapters(mod);
+  return Array.from({ length: 10 }, (_, i) => {
+    const title = `المحاضرة ${i + 1}: ${chapters[i % chapters.length]}`;
+    return {
+      id: `${mod.id}-lecture-${i + 1}`,
+      title,
+      summary: `محاضرة منظمة في ${mod.name} مع أهداف وشرح وأمثلة جزائرية ونقاط مفتاحية وأسئلة مراجعة، وملخص قوانين المقياس في آخر المحاضرات.`,
+      concepts: [0,1,2].map(k => concepts[(i*3+k)%concepts.length]).map(([term, def]) => ({ term, def })),
+    };
+  });
 }
 
 const DIFFS = ['سهل', 'متوسط', 'صعب'];

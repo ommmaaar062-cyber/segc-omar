@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { DEPARTMENTS, LEVELS } from './catalog.js';
+import { lectureTopics } from './lectures-core.js';
 import { uid, supabaseMode } from './store.js';
 import { Icon, IconTile } from './icons.jsx';
 import {
@@ -393,21 +394,24 @@ export function SearchPage({ modules, shared, summaries, initialQuery, openModul
   const [q, setQ] = useState(initialQuery || '');
   const query = q.trim();
   const results = useMemo(() => {
-    if (query.length < 2) return { mods: [], shares: [], sums: [] };
+    if (query.length < 2) return { mods: [], shares: [], sums: [], lectures: [] };
     return {
       mods: modules.filter((m) => matchesQuery(query, m.name, m.specialty, deptName(m.deptId), m.level, m.semester)).slice(0, 12),
       shares: (shared?.items || []).filter((i) =>
         matchesQuery(query, i.title, i.desc, i.body, i.moduleName, i.publisher, i.publisherUsername, i.kind)).slice(0, 12),
       sums: (summaries || []).filter((s) =>
         matchesQuery(query, s.title, s.content, s.moduleName, s.folder)).slice(0, 12),
+      lectures: modules.flatMap((m) => lectureTopics(m)
+        .map((topic, i) => ({ mod: m, topic, number: i + 1 }))
+        .filter((x) => matchesQuery(query, x.topic, m.name))).slice(0, 12),
     };
   }, [query, modules, shared, summaries]);
-  const total = results.mods.length + results.shares.length + results.sums.length;
+  const total = results.mods.length + results.shares.length + results.sums.length + results.lectures.length;
 
   return (
     <>
       <PageHead icon="search" tone="sky" title="البحث الشامل"
-        desc="ابحث مرة واحدة في المقاييس، وملفات ودروس الطلبة، وملخصاتك المنظمة." />
+        desc="ابحث مرة واحدة في المقاييس والمحاضرات العشر لكل مقياس، وملفات ودروس الطلبة، وملخصاتك المنظمة." />
       <div className="search-box">
         <Icon name="search" size={20} />
         <input autoFocus value={q} onChange={(e) => setQ(e.target.value)}
@@ -440,6 +444,22 @@ export function SearchPage({ modules, shared, summaries, initialQuery, openModul
                 <h3>{m.name}</h3>
                 <p className="muted">{deptName(m.deptId)} • {m.specialty}</p>
                 <button className="btn small" onClick={() => openModule(m)}>فتح المقياس</button>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      {results.lectures.length > 0 && (
+        <>
+          <h2 className="icon-title"><IconTile name="book-open" tone="violet" size={38} /> المحاضرات ({results.lectures.length})</h2>
+          <div className="grid">
+            {results.lectures.map((x) => (
+              <div className="card" key={`${x.mod.id}-${x.number}`}>
+                <span className="chip">المحاضرة {x.number} من 10</span><span className="chip">{x.mod.semester}</span>
+                <h3>{x.topic}</h3>
+                <p className="muted">{x.mod.name} • {x.mod.specialty}</p>
+                <button className="btn small" onClick={() => openModule(x.mod)}>فتح المقياس والمحاضرات</button>
               </div>
             ))}
           </div>

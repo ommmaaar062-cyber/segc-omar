@@ -1,0 +1,138 @@
+import React, { useMemo, useState } from 'react';
+import { Icon } from './icons.jsx';
+import { ReadButton } from './tools.jsx';
+import {
+  moduleLectures, moduleLaws, lecturesPlainText, CURRICULUM_SOURCES, LECTURES_NOTE,
+} from './lectures-core.js';
+
+const PROGRESS_KEY = 'segc_lecture_progress_v1';
+function loadProgress() {
+  try { return JSON.parse(localStorage.getItem(PROGRESS_KEY) || '{}'); } catch { return {}; }
+}
+function downloadText(name, text) {
+  const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+function printText(title, text) {
+  const w = window.open('', '_blank');
+  if (!w) return;
+  const esc = text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  w.document.write(`<html dir="rtl" lang="ar"><head><title>${title}</title><style>body{font-family:Tahoma,sans-serif;line-height:2;padding:32px;white-space:pre-wrap}h1{color:#0b53c4}</style></head><body><h1>${title}</h1>${esc}<script>window.print()</script></body></html>`);
+  w.document.close();
+}
+
+export function SourcesBlock() {
+  return (
+    <div className="card" style={{ marginTop: 14 }}>
+      <h3>مصادر البرامج</h3>
+      <p className="muted">{LECTURES_NOTE}</p>
+      <ul>
+        {CURRICULUM_SOURCES.map(([name, url]) => (
+          <li key={name}>{url ? <a href={url} target="_blank" rel="noreferrer">{name}</a> : name}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function LawsTab({ mod, setNotice }) {
+  const laws = useMemo(() => moduleLaws(mod), [mod]);
+  const [q, setQ] = useState('');
+  const shown = laws.laws.filter((x) => !q || `${x.name} ${x.formula}`.includes(q));
+  const text = `${laws.title}\n${laws.note}\n${laws.laws.map((x) => `- ${x.name}: ${x.formula} (${x.symbols}) مثال: ${x.example}`).join('\n')}`;
+  return (
+    <>
+      <div className="card">
+        <h3>{laws.title}</h3>
+        <p className="muted">{laws.note}</p>
+        <input placeholder="ابحث في القوانين…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="بحث في القوانين" />
+        <div className="row" style={{ marginTop: 10 }}>
+          <button className="btn small" onClick={() => { navigator.clipboard?.writeText(text); setNotice?.('نُسخ ملخص القوانين.'); }}>نسخ الملخص</button>
+          <button className="btn secondary small" onClick={() => printText(laws.title, text)}>طباعة / PDF</button>
+          <button className="btn secondary small" onClick={() => downloadText(`قوانين-${mod.name}.txt`, text)}>تحميل</button>
+          <ReadButton text={() => text} />
+        </div>
+      </div>
+      <div className="grid" style={{ marginTop: 14 }}>
+        {shown.map((x) => (
+          <div className="card" key={x.name}>
+            <h3>{x.name}</h3>
+            <p dir="auto" style={{ fontWeight: 700 }}>{x.formula}</p>
+            <p className="muted">الرموز: {x.symbols}</p>
+            <p className="muted">مثال: {x.example}</p>
+          </div>
+        ))}
+        {!shown.length && <p className="muted">لا قانون مطابق لبحثك.</p>}
+      </div>
+      <SourcesBlock />
+    </>
+  );
+}
+
+export function LecturesTab({ mod, student, setNotice, FavButton }) {
+  const lectures = useMemo(() => moduleLectures(mod), [mod]);
+  const [q, setQ] = useState('');
+  const [open, setOpen] = useState(1);
+  const [progress, setProgress] = useState(loadProgress);
+  const userKey = student?.username || student?.id || 'guest';
+  const done = progress[userKey]?.[mod.id] || [];
+  const toggleDone = (n) => {
+    const next = { ...progress, [userKey]: { ...(progress[userKey] || {}), [mod.id]: done.includes(n) ? done.filter((x) => x !== n) : [...done, n] } };
+    setProgress(next);
+    localStorage.setItem(PROGRESS_KEY, JSON.stringify(next));
+  };
+  const shown = lectures.filter((l) => !q || `${l.title} ${l.keyPoints.join(' ')}`.includes(q));
+  return (
+    <>
+      <div className="card">
+        <h3>محاضرات {mod.name} — 10 محاضرات</h3>
+        <p className="muted">{LECTURES_NOTE}</p>
+        <p className="muted">أنجزت {done.length} من 10 محاضرات. في آخر المحاضرات تجد تبويب «ملخص القوانين» بقوانين هذا المقياس في سداسيه {mod.semester}.</p>
+        <div className="progress" aria-hidden="true"><div style={{ width: `${done.length * 10}%` }} /></div>
+        <input placeholder="ابحث في المحاضرات…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="بحث في المحاضرات" style={{ marginTop: 10 }} />
+        <div className="row" style={{ marginTop: 10 }}>
+          <button className="btn small" onClick={() => printText(`محاضرات ${mod.name}`, lecturesPlainText(mod))}>طباعة المحاضرات والقوانين / PDF</button>
+          <button className="btn secondary small" onClick={() => downloadText(`محاضرات-${mod.name}.txt`, lecturesPlainText(mod))}>تحميل المحاضرات</button>
+        </div>
+      </div>
+      {shown.map((l) => (
+        <div className="card" key={l.id} style={{ marginTop: 12 }}>
+          <h3>
+            <button className="btn ghost small" onClick={() => setOpen(open === l.number ? 0 : l.number)} aria-expanded={open === l.number}>
+              <Icon name={'chevron-left'} size={16} /> {l.title}
+            </button>
+            {done.includes(l.number) && <span className="chip green">منجزة</span>}
+          </h3>
+          {open === l.number && (
+            <>
+              <h4>أهداف المحاضرة</h4>
+              <ul>{l.objectives.map((o) => <li key={o}>{o}</li>)}</ul>
+              {l.sections.map((s) => (
+                <div key={s.heading}><h4>{s.heading}</h4><p className="muted">{s.body}</p></div>
+              ))}
+              <h4>نقاط مفتاحية</h4>
+              <ul>{l.keyPoints.map((k) => <li key={k}>{k}</li>)}</ul>
+              <h4>أسئلة مراجعة</h4>
+              <ol>{l.reviewQuestions.map((r) => <li key={r}>{r}</li>)}</ol>
+              <div className="row">
+                <button className="btn small" onClick={() => toggleDone(l.number)}>
+                  {done.includes(l.number) ? 'إلغاء الإنجاز' : 'علّم كمنجزة'}
+                </button>
+                <ReadButton text={() => `${l.title}. ${l.sections.map((s) => s.body).join(' ')}`} />
+                {FavButton && (
+                  <FavButton student={student} setNotice={setNotice} small
+                    item={{ type: 'lesson', id: l.id, moduleId: mod.id, title: l.title, subtitle: mod.name }} />
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      ))}
+      {!shown.length && <p className="muted">لا محاضرة مطابقة لبحثك.</p>}
+      <SourcesBlock />
+    </>
+  );
+}

@@ -37,6 +37,8 @@ const ProgressMapPage = lazy(() => import('./bundle.jsx').then((m) => ({ default
 const RewardsPage = lazy(() => import('./bundle.jsx').then((m) => ({ default: m.RewardsPage })));
 const SuggestionsPage = lazy(() => import('./bundle.jsx').then((m) => ({ default: m.SuggestionsPage })));
 const AboutPage = lazy(() => import('./bundle.jsx').then((m) => ({ default: m.AboutPage })));
+const LecturesTab = lazy(() => import('./lectures.jsx').then((m) => ({ default: m.LecturesTab })));
+const LawsTab = lazy(() => import('./lectures.jsx').then((m) => ({ default: m.LawsTab })));
 import { LANGS, t } from './i18n.js';
 import * as AI from './ai.js';
 import { Icon, IconTile } from './icons.jsx';
@@ -495,7 +497,7 @@ export default function App() {
             specialtiesOf={specialtiesOf} questionsOf={questionsOf} setNotice={setNotice} />
         )}
         <footer className="app-footer">
-          <span>SEGC v2.1.0 — المنصة الجامعية الرقمية، من مجموعة VISION &amp; ELITE DZ</span>
+          <span>SEGC v2.2.0 — المنصة الجامعية الرقمية، من مجموعة VISION &amp; ELITE DZ</span>
           <span className="app-footer-links">
             <button type="button" className="btn ghost small" onClick={() => go('about')}>
               <Icon name="info" size={15} /> {t(lang, 'about')}
@@ -1297,7 +1299,7 @@ function ModuleDetail({ mod, db, update, student, questionsOf, go, setTestModule
   const files = db.files.filter((f) => f.moduleId === mod.id);
   const books = [...BOOKS_SEED, ...db.books].filter((b) => b.deptId === mod.deptId);
   const tabs = [
-    ['overview', 'نظرة عامة'], ['lessons', 'المحاضرات'], ['summary', 'الملخصات'], ['files', 'ملفات PDF'],
+    ['overview', 'نظرة عامة'], ['lessons', 'المحاضرات (10)'], ['laws', 'ملخص القوانين'], ['summary', 'الملخصات'], ['files', 'ملفات PDF'],
     ['questions', 'بنك الأسئلة'], ['exercises', 'التمارين والحلول'], ['exams', 'الامتحانات السابقة'],
     ['books', 'الكتب والمراجع'], ['ai', 'مساعد الذكاء الاصطناعي'],
   ];
@@ -1335,7 +1337,7 @@ function ModuleDetail({ mod, db, update, student, questionsOf, go, setTestModule
           <h3>وصف المقياس</h3>
           <p className="muted">
             مقياس {mod.name} لطلبة {levelName(mod.level)}، قسم {deptName(mod.deptId)}، تخصص {mod.specialty}،
-            في السداسي {mod.semester}. يحتوي على {lessons.length} دروس، وبنك أسئلة من {questions.length} سؤالاً
+            في السداسي {mod.semester}. يحتوي على 10 محاضرات منظمة وملخص قوانين المقياس في آخرها، وبنك أسئلة من {questions.length} سؤالاً
             بأربعة خيارات وشرح لكل إجابة، وتمارين وحلول وامتحانات سابقة وكتب ومراجع.
           </p>
           <div className="row">
@@ -1345,19 +1347,20 @@ function ModuleDetail({ mod, db, update, student, questionsOf, go, setTestModule
         </div>
       )}
       {tab === 'lessons' && (
-        <div className="grid">
-          {lessons.map((l) => (
-            <div className="card" key={l.id}>
+        <Suspense fallback={<p className="muted">جارٍ تحميل المحاضرات…</p>}>
+          <LecturesTab mod={mod} student={student} setNotice={setNotice} FavButton={FavButton} />
+          {db.customLessons.filter((l) => l.moduleId === mod.id).map((l) => (
+            <div className="card" key={l.id} style={{ marginTop: 12 }}>
               <h3>{l.title}</h3><p className="muted">{l.summary}</p>
-              <ul>{(l.concepts || []).map((c) => <li key={c.term}><b>{c.term}:</b> {c.def}</li>)}</ul>
-              <div className="row">
-                <ReadButton text={() => `${l.title}. ${l.summary}. ${(l.concepts || []).map((c) => `${c.term}: ${c.def}`).join('. ')}`} />
-                <FavButton student={student} setNotice={setNotice} small
-                  item={{ type: 'lesson', id: l.id, moduleId: mod.id, title: l.title, subtitle: mod.name }} />
-              </div>
+              <span className="chip">درس مضاف من الإدارة/الطلبة</span>
             </div>
           ))}
-        </div>
+        </Suspense>
+      )}
+      {tab === 'laws' && (
+        <Suspense fallback={<p className="muted">جارٍ تحميل ملخص القوانين…</p>}>
+          <LawsTab mod={mod} setNotice={setNotice} />
+        </Suspense>
       )}
       {tab === 'summary' && (
         <div className="card">
@@ -1452,7 +1455,7 @@ function Lectures({ db, modules, openModule }) {
           <div className="card" key={m.id}>
             <span className="chip">{m.level}</span><span className="chip">{m.semester}</span>
             <h3>{m.name}</h3>
-            <p className="muted">{moduleLessons(m).length} دروس • {db.files.filter((f) => f.moduleId === m.id).length} ملفاً منشوراً</p>
+            <p className="muted">10 محاضرات + ملخص قوانين • {db.files.filter((f) => f.moduleId === m.id).length} ملفاً منشوراً</p>
             <button className="btn small" onClick={() => openModule(m)}>قراءة المحاضرات</button>
           </div>
         ))}

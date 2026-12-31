@@ -1,6 +1,10 @@
-// SEGC starter catalog — editable seed data, NOT official university programs.
-// Admins can add/edit/delete everything from the admin panel; programs must be
-// aligned with each university's official training offer (عرض التكوين).
+// SEGC v2.0 catalog — restructured per segc-specialties-review.md, cross-checked
+// against Algerian universities (Algiers 3, Tipaza, Tizi Ouzou, Constantine 2,
+// Blida 2, Tlemcen, Setif 1, Guelma, Oum El Bouaghi, Adrar). Starter curriculum:
+// specialties/modules vary between universities; this is a national library,
+// not one university's official program (عرض التكوين يختلف من جامعة لأخرى).
+import { SPECIALTY_CORE, SPECIALTY_RENAMES } from './catalog-data.js';
+export { SPECIALTY_RENAMES };
 
 export const UNIVERSITIES = [
   'البرنامج العام (كل الجامعات)',
@@ -30,96 +34,117 @@ export const LEVELS = [
   { id: 'M2', name: 'السنة الثانية ماستر', semesters: ['S3', 'S4'] },
 ];
 
+export const COMMON_DEPT_ID = 'common';
+export const COMMON_SPECIALTY = 'جذع مشترك';
 export const DEPARTMENTS = [
   {
+    id: 'common', name: 'جذع مشترك علوم اقتصادية والتسيير والعلوم التجارية', icon: 'graduation-cap',
+    specialties: [],
+  },
+  {
     id: 'econ', name: 'العلوم الاقتصادية', icon: 'trending-up',
-    specialties: ['اقتصاد نقدي وبنكي', 'اقتصاد دولي', 'اقتصاد كمي', 'اقتصاد تطبيقي', 'اقتصاد التنمية', 'اقتصاد المؤسسة', 'اقتصاد الطاقة', 'اقتصاد مالي', 'اقتصاد إسلامي', 'تحليل اقتصادي واستشراف'],
-    pool: ['اقتصاد جزئي', 'اقتصاد كلي', 'الاقتصاد النقدي', 'الاقتصاد الدولي', 'الاقتصاد القياسي', 'اقتصاد التنمية', 'اقتصاد الجزائر', 'اقتصاد المؤسسة', 'اقتصاد الطاقة', 'المالية العامة', 'السياسات الاقتصادية', 'النقود والبنوك', 'الأسواق المالية', 'المالية الدولية', 'النمذجة الاقتصادية', 'التحليل الاقتصادي', 'الاقتصاد الرقمي', 'الإحصاء التطبيقي', 'الرياضيات الاقتصادية'],
+    specialties: Object.keys(SPECIALTY_CORE.econ),
   },
   {
     id: 'comm', name: 'العلوم التجارية', icon: 'shopping-cart',
-    specialties: ['التسويق', 'التسويق الاستراتيجي', 'التسويق الرقمي', 'التجارة الدولية', 'التجارة الإلكترونية', 'مالية التجارة الدولية', 'تسويق الخدمات', 'التسويق السياحي والفندقي', 'التوزيع واللوجستيك'],
-    pool: ['مبادئ التسويق', 'سلوك المستهلك', 'بحوث التسويق', 'التسويق الاستراتيجي', 'التسويق الدولي', 'التسويق الرقمي', 'التسويق الخدماتي', 'التجارة الدولية', 'تقنيات التجارة الدولية', 'التجارة الإلكترونية', 'إدارة المبيعات', 'الاتصال التسويقي', 'اللوجستيك', 'إدارة العلامة التجارية', 'التفاوض التجاري', 'تسيير قنوات التوزيع', 'إدارة المنتجات', 'استراتيجيات التسويق'],
+    specialties: Object.keys(SPECIALTY_CORE.comm),
   },
   {
     id: 'acct', name: 'المحاسبة والمالية', icon: 'receipt',
-    specialties: ['محاسبة ومالية', 'محاسبة وتدقيق', 'محاسبة وجباية', 'مالية المؤسسة', 'مالية وبنوك', 'مالية وأسواق مالية', 'محاسبة معمقة'],
-    pool: ['محاسبة مالية', 'محاسبة تحليلية', 'محاسبة التكاليف', 'محاسبة الشركات', 'محاسبة معمقة', 'المحاسبة الدولية', 'المحاسبة العمومية', 'التدقيق المحاسبي', 'المراجعة المحاسبية', 'مراقبة التسيير', 'الجباية', 'مالية المؤسسة', 'التحليل المالي', 'الأسواق المالية', 'التسيير المالي', 'المعايير المحاسبية الدولية IAS/IFRS', 'تقنيات التمويل', 'إدارة المخاطر المالية', 'الرياضيات المالية', 'المحاسبة البنكية'],
+    specialties: Object.keys(SPECIALTY_CORE.acct),
   },
   {
     id: 'mgmt', name: 'علوم التسيير', icon: 'building',
-    specialties: ['إدارة الأعمال', 'إدارة الموارد البشرية', 'إدارة استراتيجية', 'إدارة مالية', 'إدارة الإنتاج', 'إدارة المشاريع', 'تسيير المؤسسات', 'ريادة الأعمال', 'إدارة الجودة', 'إدارة الأعمال الرقمية', 'تسيير عمومي'],
-    pool: ['مدخل إلى علم التسيير', 'مبادئ التسيير', 'نظرية المنظمة', 'إدارة الموارد البشرية', 'إدارة الإنتاج', 'الإدارة الاستراتيجية', 'إدارة المشاريع', 'إدارة الجودة', 'إدارة الأعمال الدولية', 'المقاولاتية', 'تسيير المؤسسات الصغيرة والمتوسطة', 'نظم المعلومات الإدارية', 'السلوك التنظيمي', 'مراقبة التسيير', 'إدارة الابتكار', 'إدارة التغيير', 'تسيير المؤسسات', 'إدارة العمليات', 'الاتصال الإداري'],
+    specialties: Object.keys(SPECIALTY_CORE.mgmt),
   },
 ];
+// Departments a student belongs to from L2 onward (common trunk is Year 1 only).
+export const BRANCH_DEPARTMENTS = DEPARTMENTS.filter((d) => d.id !== COMMON_DEPT_ID);
 
-// 1L common core (جذع مشترك) — distribution varies by university; editable.
+// 1L — ONE common trunk (جذع مشترك) for the whole field, 18 modules (9+9),
+// as verified across Algerian universities. No macroeconomics in Year 1.
 const COMMON_1L = [
-  ['مدخل إلى علم الاقتصاد', 'S1'], ['اقتصاد جزئي 01', 'S1'], ['رياضيات 01', 'S1'], ['إحصاء 01', 'S1'],
-  ['محاسبة مالية 01', 'S1'], ['مدخل إلى علم التسيير', 'S1'], ['مدخل إلى القانون', 'S1'],
-  ['تاريخ الوقائع الاقتصادية', 'S1'], ['منهجية البحث العلمي', 'S1'], ['لغة أجنبية', 'S1'],
-  ['اقتصاد جزئي 02', 'S2'], ['اقتصاد كلي 01', 'S2'], ['رياضيات 02', 'S2'], ['إحصاء 02', 'S2'],
-  ['محاسبة مالية 02', 'S2'], ['تاريخ الفكر الاقتصادي', 'S2'], ['اقتصاد المؤسسة', 'S2'],
-  ['إعلام آلي', 'S2'], ['مدخل إلى علم الاجتماع', 'S2'], ['اقتصاد كلي 02', 'S2'],
+  ['مدخل إلى علم الاقتصاد', 'S1'], ['اقتصاد جزئي 01', 'S1'], ['محاسبة مالية 01', 'S1'],
+  ['إحصاء 01', 'S1'], ['رياضيات 01', 'S1'], ['مدخل إلى القانون', 'S1'],
+  ['مدخل إلى علم اجتماع المنظمات', 'S1'], ['تاريخ الوقائع الاقتصادية', 'S1'], ['لغة أجنبية 01', 'S1'],
+  ['اقتصاد جزئي 02', 'S2'], ['محاسبة مالية 02', 'S2'], ['اقتصاد المؤسسة', 'S2'],
+  ['تاريخ الفكر الاقتصادي', 'S2'], ['إحصاء 02', 'S2'], ['رياضيات 02', 'S2'],
+  ['قانون تجاري', 'S2'], ['إعلام آلي 01', 'S2'], ['لغة أجنبية 02', 'S2'],
 ];
 
-// 2L tracks per department (starter lists; align with official programs)
+// 2L — four branches, 16 modules each (8/semester). Macroeconomics 01/02 live
+// here (S3/S4), as in Algerian universities.
 const TRACKS_2L = {
-  econ: [['اقتصاد كلي 01', 'S3'], ['اقتصاد جزئي', 'S3'], ['إحصاء', 'S3'], ['رياضيات', 'S3'], ['اقتصاد المؤسسة', 'S3'], ['اقتصاد كلي 02', 'S4'], ['اقتصاد قياسي', 'S4'], ['محاسبة', 'S4'], ['مالية عامة', 'S4'], ['النقود والبنوك', 'S4']],
-  comm: [['اقتصاد كلي 01', 'S3'], ['التسويق', 'S3'], ['محاسبة مالية', 'S3'], ['إحصاء', 'S3'], ['رياضيات', 'S3'], ['اقتصاد كلي 02', 'S4'], ['مالية المؤسسة', 'S4'], ['قانون تجاري', 'S4'], ['بحوث التسويق', 'S4'], ['سلوك المستهلك', 'S4']],
-  mgmt: [['اقتصاد كلي 01', 'S3'], ['محاسبة مالية', 'S3'], ['إحصاء', 'S3'], ['رياضيات', 'S3'], ['اقتصاد المؤسسة', 'S3'], ['اقتصاد كلي 02', 'S4'], ['إدارة الأعمال', 'S4'], ['تسيير الموارد البشرية', 'S4'], ['مالية المؤسسة', 'S4'], ['نظرية المنظمة', 'S4']],
-  acct: [['اقتصاد كلي 01', 'S3'], ['محاسبة مالية', 'S3'], ['محاسبة تحليلية', 'S3'], ['إحصاء', 'S3'], ['رياضيات مالية', 'S3'], ['اقتصاد كلي 02', 'S4'], ['محاسبة التكاليف', 'S4'], ['مالية المؤسسة', 'S4'], ['قانون تجاري', 'S4'], ['جباية', 'S4']],
+  econ: [
+    ['اقتصاد كلي 01', 'S3'], ['إحصاء 03', 'S3'], ['منهجية البحث العلمي', 'S3'], ['مالية عمومية', 'S3'],
+    ['اقتصاد نقدي وأسواق رأس المال', 'S3'], ['محاسبة التسيير', 'S3'], ['تاريخ الوقائع الاقتصادية المعاصرة', 'S3'], ['لغة أجنبية 03', 'S3'],
+    ['اقتصاد كلي 02', 'S4'], ['إحصاء 04', 'S4'], ['اقتصاد الجزائر', 'S4'], ['رياضيات المؤسسة', 'S4'],
+    ['إعلام آلي 02', 'S4'], ['أخلاقيات العمل ومكافحة الفساد', 'S4'], ['اقتصاد التنمية', 'S4'], ['مقدمة في الذكاء الاصطناعي', 'S4'],
+  ],
+  comm: [
+    ['اقتصاد كلي 01', 'S3'], ['أساسيات التسويق 01', 'S3'], ['مدخل إدارة الأعمال', 'S3'], ['إحصاء 03', 'S3'],
+    ['منهجية البحث العلمي', 'S3'], ['محاسبة التسيير', 'S3'], ['مالية وتجارة دولية', 'S3'], ['لغة أجنبية 03', 'S3'],
+    ['اقتصاد كلي 02', 'S4'], ['أساسيات التسويق 02', 'S4'], ['بحوث العمليات', 'S4'], ['ريادة الأعمال', 'S4'],
+    ['قانون تجاري معمق', 'S4'], ['إحصاء 04', 'S4'], ['سلوك المستهلك', 'S4'], ['إعلام آلي 02', 'S4'],
+  ],
+  mgmt: [
+    ['اقتصاد كلي 01', 'S3'], ['مدخل إدارة الأعمال', 'S3'], ['إحصاء 03', 'S3'], ['منهجية البحث العلمي', 'S3'],
+    ['محاسبة التسيير', 'S3'], ['اقتصاد نقدي وأسواق رأس المال', 'S3'], ['إدارة الموارد البشرية', 'S3'], ['لغة أجنبية 03', 'S3'],
+    ['اقتصاد كلي 02', 'S4'], ['تسيير المؤسسة', 'S4'], ['رياضيات مالية', 'S4'], ['قانون الأعمال', 'S4'],
+    ['إحصاء 04', 'S4'], ['نظرية المنظمة', 'S4'], ['أخلاقيات العمل ومكافحة الفساد', 'S4'], ['إعلام آلي 02', 'S4'],
+  ],
+  acct: [
+    ['اقتصاد كلي 01', 'S3'], ['محاسبة الشركات', 'S3'], ['محاسبة تحليلية', 'S3'], ['إحصاء 03', 'S3'],
+    ['منهجية البحث العلمي', 'S3'], ['اقتصاد نقدي وأسواق رأس المال', 'S3'], ['جباية المؤسسة 01', 'S3'], ['لغة أجنبية 03', 'S3'],
+    ['اقتصاد كلي 02', 'S4'], ['محاسبة التكاليف', 'S4'], ['رياضيات مالية', 'S4'], ['قانون الشركات', 'S4'],
+    ['إحصاء 04', 'S4'], ['مالية المؤسسة', 'S4'], ['جباية المؤسسة 02', 'S4'], ['إعلام آلي 02', 'S4'],
+  ],
 };
 
-const MODULE_TYPES = ['أساسي', 'تخصصي', 'أفقي', 'منهجي', 'اختياري'];
+// Module type by meaning (not rotation): core = تخصصي/أساسي, methodology =
+// منهجي, language/IT = أفقي, law/ethics/AI/digital = استكشافي.
+export function moduleType(name, index = 0) {
+  if (/منهجية|تقنيات البحث|حلقة بحث|مذكرة|تربص|مهارات العرض/.test(name)) return 'منهجي';
+  if (/لغة أجنبية|إعلام آلي/.test(name)) return 'أفقي';
+  if (/أخلاقيات|قانون|ذكاء اصطناعي|تطبيقات رقمية|تشريعات/.test(name)) return 'استكشافي';
+  return index === 0 ? 'أساسي' : 'تخصصي';
+}
 
 function slugify(s) {
   return String(s).toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]+/g, '-').replace(/^-+|-+$/g, '');
 }
 
-// Build the seeded module catalog deterministically.
+// Build the seeded module catalog deterministically (v2.0 structure):
+// 18 common-trunk + 64 L2 branch + 37 specialties x 36 = 1414 modules.
 export function buildCatalog() {
   const modules = [];
-  const push = (name, level, semester, deptId, specialty, type) => {
+  const push = (name, level, semester, deptId, specialty, index = 0) => {
     modules.push({
       id: `${level}-${deptId}-${slugify(specialty)}-${slugify(name)}-${semester}`,
       name, level, semester, deptId, specialty,
-      type: type || 'أساسي', university: UNIVERSITIES[0], seeded: true,
+      type: moduleType(name, index), university: UNIVERSITIES[0], seeded: true,
     });
   };
-  // 1L common core for every department (specialty = جذع مشترك)
-  for (const dept of DEPARTMENTS) {
-    for (const [name, sem] of COMMON_1L) push(name, '1L', sem, dept.id, 'جذع مشترك');
+  COMMON_1L.forEach(([name, sem], i) => push(name, '1L', sem, COMMON_DEPT_ID, COMMON_SPECIALTY, i % 9));
+  for (const dept of BRANCH_DEPARTMENTS) {
+    TRACKS_2L[dept.id].forEach(([name, sem], i) => push(name, '2L', sem, dept.id, `مسار ${dept.name}`, i % 8));
   }
-  // 2L tracks
-  for (const dept of DEPARTMENTS) {
-    for (const [name, sem] of TRACKS_2L[dept.id]) push(name, '2L', sem, dept.id, `مسار ${dept.name}`);
-  }
-  // 3L / M1 / M2 per specialty: rotate the department pool + specialty modules
   const levelSem = { '3L': ['S5', 'S6'], M1: ['S1', 'S2'], M2: ['S3', 'S4'] };
-  for (const dept of DEPARTMENTS) {
-    dept.specialties.forEach((spec, si) => {
-      ['3L', 'M1', 'M2'].forEach((level, li) => {
-        const [semA, semB] = levelSem[level];
-        const suffix = level === 'M1' ? ' — متقدم' : level === 'M2' ? ' — معمق' : '';
-        const names = [
-          `مدخل إلى ${spec}${suffix}`,
-          dept.pool[(si * 3 + li * 5) % dept.pool.length] + suffix,
-          dept.pool[(si * 3 + li * 5 + 1) % dept.pool.length] + suffix,
-          `تطبيقات ${spec}${suffix}`,
-          dept.pool[(si * 3 + li * 5 + 2) % dept.pool.length] + suffix,
-          level === 'M2' ? 'منهجية إعداد مذكرة التخرج' : 'منهجية البحث العلمي',
-        ];
-        names.forEach((name, i) => push(name, level, i < 3 ? semA : semB, dept.id, spec, MODULE_TYPES[i % MODULE_TYPES.length]));
-      });
-    });
+  for (const dept of BRANCH_DEPARTMENTS) {
+    for (const spec of dept.specialties) {
+      const core = SPECIALTY_CORE[dept.id][spec];
+      for (const level of ['3L', 'M1', 'M2']) {
+        core[level].forEach((names, si) => {
+          names.forEach((name, i) => push(name, level, levelSem[level][si], dept.id, spec, i));
+        });
+      }
+    }
   }
-  // De-duplicate by id
   const seen = new Set();
   return modules.filter((m) => (seen.has(m.id) ? false : (seen.add(m.id), true)));
 }
 
-export const SPECIALTIES_COUNT = DEPARTMENTS.reduce((a, d) => a + d.specialties.length, 0) + 5; // + جذع مشترك و4 مسارات
+export const SPECIALTIES_COUNT = BRANCH_DEPARTMENTS.reduce((a, d) => a + d.specialties.length, 0); // 37 تخصصاً + جذع مشترك
 
 // ---- Concept banks (term + definition) used for lessons & QCM generation ----
 export const CONCEPTS = {
@@ -229,6 +254,8 @@ export const CONCEPTS = {
     ['قاعدة البيانات', 'مجموعة منظمة من البيانات المخزنة إلكترونياً لسهولة الوصول إليها'],
   ],
 };
+
+CONCEPTS.common = [...CONCEPTS.econ.slice(0, 8), ...CONCEPTS.acct.slice(0, 6), ...CONCEPTS.mgmt.slice(0, 6)];
 
 function hashSeed(str) {
   let h = 2166136261;

@@ -1,6 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
+import { migrateLocalStorage } from './catalog-migration.js';
 import './styles.css';
 
 // Stale-chunk recovery: if this page came from a previous release and its
@@ -15,6 +16,9 @@ window.addEventListener('vite:preloadError', (event) => {
   } catch { /* still reload below */ }
   window.location.reload();
 });
+
+// v2.0 catalog migration (once, with backup) before any db load.
+migrateLocalStorage();
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode><App /></React.StrictMode>

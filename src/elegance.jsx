@@ -78,9 +78,9 @@ export function DailyChallengePage({ db, update, student, modules, questionsOf, 
 
   const pool = useMemo(() => {
     if (!student) return modules;
-    const mine = modules.filter((m) => m.deptId === student.deptId && m.level === student.level
+    const mine = modules.filter((m) => (m.deptId === student.deptId || m.deptId === 'common') && m.level === student.level
       && (m.specialty === student.specialty || m.specialty === 'جذع مشترك' || m.specialty.startsWith('مسار')));
-    const dept = modules.filter((m) => m.deptId === student.deptId);
+    const dept = modules.filter((m) => (m.deptId === student.deptId || m.deptId === 'common'));
     return mine.length >= 5 ? mine : (dept.length ? dept : modules);
   }, [modules, student]);
 

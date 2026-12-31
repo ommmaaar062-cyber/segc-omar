@@ -475,7 +475,7 @@ export function ProgressPage({ db, student, modules, go, openModule, startRedo }
   const relevant = useMemo(() => {
     let list;
     if (student) {
-      list = modules.filter((m) => m.deptId === student.deptId && m.level === student.level &&
+      list = modules.filter((m) => (m.deptId === student.deptId || m.deptId === 'common') && m.level === student.level &&
         (m.specialty === student.specialty || m.specialty === 'جذع مشترك' || m.specialty.startsWith('مسار')));
     } else {
       const attemptedIds = new Set(attempts.map((a) => a.moduleId));

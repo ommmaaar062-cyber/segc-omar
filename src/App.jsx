@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import readXlsxFile from 'read-excel-file';
 import {
-  UNIVERSITIES, LEVELS, DEPARTMENTS, BOOKS_SEED, buildCatalog,
+  UNIVERSITIES, LEVELS, DEPARTMENTS, BRANCH_DEPARTMENTS, BOOKS_SEED, buildCatalog,
   generateQuestions, moduleLessons, moduleChapters,
 } from './catalog.js';
 import {
@@ -51,8 +51,9 @@ import {
 const CATALOG = buildCatalog();
 const deptName = (id) => DEPARTMENTS.find((d) => d.id === id)?.name || id;
 const levelName = (id) => LEVELS.find((l) => l.id === id)?.name || id;
-const DEPT_TONE = { econ: 'green', comm: 'sky', acct: 'gold', mgmt: 'violet' };
+const DEPT_TONE = { common: 'blue', econ: 'green', comm: 'sky', acct: 'gold', mgmt: 'violet' };
 const DEPT_DESC = {
+  common: 'السنة الأولى: مقاييس الجذع المشترك للميدان كاملاً (18 مقياساً)',
   econ: 'الاقتصاد الجزئي والكلي، النقود والبنوك، والسياسات الاقتصادية',
   comm: 'التسويق، التجارة الدولية، والتجارة الإلكترونية',
   acct: 'المحاسبة المالية، التدقيق، الجباية، ومالية المؤسسة',
@@ -145,11 +146,13 @@ export default function App() {
     const deleted = new Set(db.deletedModuleIds);
     return [...CATALOG.filter((m) => !deleted.has(m.id)), ...db.customModules];
   }, [db.deletedModuleIds, db.customModules]);
-  const specialtiesOf = (deptId) => [
-    'جذع مشترك', `مسار ${deptName(deptId)}`,
-    ...(DEPARTMENTS.find((d) => d.id === deptId)?.specialties || []),
-    ...db.customSpecialties.filter((s) => s.deptId === deptId).map((s) => s.name),
-  ];
+  const specialtiesOf = (deptId) => (deptId === 'common'
+    ? ['جذع مشترك']
+    : [
+      `مسار ${deptName(deptId)}`,
+      ...(DEPARTMENTS.find((d) => d.id === deptId)?.specialties || []),
+      ...db.customSpecialties.filter((s) => s.deptId === deptId).map((s) => s.name),
+    ]);
   const questionsOf = (mod) => {
     const deleted = new Set(db.deletedQuestionIds);
     return [
@@ -488,7 +491,7 @@ export default function App() {
             specialtiesOf={specialtiesOf} questionsOf={questionsOf} setNotice={setNotice} />
         )}
         <footer className="app-footer">
-          <span>SEGC v1.5.1 — المنصة الجامعية الرقمية، من مجموعة VISION &amp; ELITE DZ</span>
+          <span>SEGC v2.0.0 — المنصة الجامعية الرقمية، من مجموعة VISION &amp; ELITE DZ</span>
           <span className="app-footer-links">
             <button type="button" className="btn ghost small" onClick={() => go('about')}>
               <Icon name="info" size={15} /> {t(lang, 'about')}
@@ -730,7 +733,7 @@ function Home({ lang, db, student, modules, go, openModule, openDept, specialtie
   const myAttempts = student ? db.attempts.filter((a) => a.studentId === student.id) : [];
   const avg = myAttempts.length ? (myAttempts.reduce((a, x) => a + x.score20, 0) / myAttempts.length).toFixed(2) : '—';
   const myModules = student
-    ? modules.filter((m) => m.level === student.level && m.deptId === student.deptId &&
+    ? modules.filter((m) => m.level === student.level && (m.deptId === student.deptId || m.deptId === 'common') &&
         (m.specialty === student.specialty || m.specialty === 'جذع مشترك' || m.specialty.startsWith('مسار'))).slice(0, 6)
     : modules.slice(0, 6);
   return (
@@ -756,7 +759,7 @@ function Home({ lang, db, student, modules, go, openModule, openDept, specialtie
         </div>
       </section>
       <div className="section-head">
-        <h2>اختر قسمك</h2>
+        <h2>ابدأ بالجذع المشترك ثم اختر قسمك</h2>
         <span className="muted">اسحب أفقياً ثم ادخل إلى تخصصك</span>
       </div>
       <DeptRow modules={modules} specialtiesOf={specialtiesOf} openDept={openDept} />
@@ -985,10 +988,10 @@ function DeptRow({ modules, specialtiesOf, openDept }) {
         {DEPARTMENTS.map((d) => (
           <button type="button" role="listitem" key={d.id} className="dept-card" onClick={() => openDept(d.id)}>
             <IconTile name={d.icon} tone={DEPT_TONE[d.id] || 'blue'} size={56} />
-            <b>قسم {d.name}</b>
+            <b>{d.id === 'common' ? d.name : `قسم ${d.name}`}</b>
             <span className="muted">{DEPT_DESC[d.id]}</span>
             <span className="dept-meta">
-              <span className="chip">{specialtiesOf(d.id).length} تخصصاً ومساراً</span>
+              <span className="chip">{d.id === 'common' ? 'سنة أولى ليسانس' : `${specialtiesOf(d.id).length - 1} تخصصاً + مسار سنة ثانية`}</span>
               <span className="chip amber">{modules.filter((m) => m.deptId === d.id).length} مقياساً</span>
             </span>
             <span className="dept-enter">ادخل <Icon name="chevron-left" size={18} /></span>
@@ -1491,9 +1494,9 @@ function Tests({ db, update, student, modules, questionsOf, presetModule, quickT
   const startQuick = () => {
     let pool = modules;
     if (student) {
-      const mine = modules.filter((m) => m.deptId === student.deptId && m.level === student.level &&
+      const mine = modules.filter((m) => (m.deptId === student.deptId || m.deptId === 'common') && m.level === student.level &&
         (m.specialty === student.specialty || m.specialty === 'جذع مشترك' || m.specialty.startsWith('مسار')));
-      const dept = modules.filter((m) => m.deptId === student.deptId);
+      const dept = modules.filter((m) => (m.deptId === student.deptId || m.deptId === 'common'));
       pool = mine.length >= 5 ? mine : (dept.length ? dept : modules);
     }
     const shuffled = [...pool].sort(() => Math.random() - 0.5);
@@ -1727,7 +1730,7 @@ function Library({ db, update, student, setNotice }) {
     <>
       <h1>المكتبة الجامعية SEGC</h1>
       <div className="tabs">
-        {DEPARTMENTS.map((d) => (
+        {BRANCH_DEPARTMENTS.map((d) => (
           <button key={d.id} className={`tab ${deptId === d.id ? 'active' : ''}`} onClick={() => setDeptId(d.id)}>
             <Icon name={d.icon} size={19} variant="duotone" /> مكتبة {d.name}
           </button>

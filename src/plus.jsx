@@ -141,7 +141,7 @@ export function PlannerPage({ modules, student, setNotice, go, openModule }) {
   const doneCount = planner.tasks.filter((t) => t.done).length;
   const planPct = planner.tasks.length ? Math.round((doneCount / planner.tasks.length) * 100) : 0;
   const myModules = useMemo(() => {
-    const mine = modules.filter((m) => m.level === student.level && m.deptId === student.deptId);
+    const mine = modules.filter((m) => m.level === student.level && (m.deptId === student.deptId || m.deptId === 'common'));
     return mine.length ? mine : modules;
   }, [modules, student]);
 

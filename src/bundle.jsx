@@ -714,7 +714,7 @@ export function SuggestionsPage({ db, update, student, postsData, refreshPosts, 
 /* ================= 10) من نحن ================= */
 export function AboutPage({ modules, go, setNotice }) {
   const features = [
-    ['books', 'blue', 'المقاييس والدروس', '786 مقياساً في 4 أقسام و42 تخصصاً ومساراً، بدروس وملخصات وتمارين.'],
+    ['books', 'blue', 'المقاييس والدروس', '1414 مقياساً: جذع مشترك سنة أولى، 4 أقسام و37 تخصصاً، بدروس وملخصات وتمارين.'],
     ['clipboard-check', 'green', 'بنك أسئلة QCM', '50 سؤالاً في كل مقياس، اختبارات وامتحان محاكاة كامل بوقت حقيقي.'],
     ['share', 'teal', 'ملفات ودروس الطلبة', 'الطلبة يشاركون المحاضرات والملخصات PDF وصوراً، وتصل للجميع.'],
     ['users', 'violet', 'منشورات الطلبة', 'أسئلة ونقاشات وتعليقات وتصويت على الاقتراحات.'],
@@ -742,7 +742,7 @@ export function AboutPage({ modules, go, setNotice }) {
         <div className="card stat"><IconTile name="books" tone="blue" size={44} /><b>{modules.length}</b>مقياساً</div>
         <div className="card stat"><IconTile name="clipboard-check" tone="green" size={44} /><b>{modules.length * 50}+</b>سؤال QCM</div>
         <div className="card stat"><IconTile name="landmark" tone="gold" size={44} /><b>4</b>أقسام جامعية</div>
-        <div className="card stat"><IconTile name="graduation-cap" tone="violet" size={44} /><b>42</b>تخصصاً ومساراً</div>
+        <div className="card stat"><IconTile name="graduation-cap" tone="violet" size={44} /><b>37</b>تخصصاً + جذع مشترك</div>
       </div>
 
       <h2>قصة SEGC</h2>
@@ -754,7 +754,7 @@ export function AboutPage({ modules, go, setNotice }) {
           وكلمة السر فقط، وتعمل على الهاتف كتطبيق قابل للتثبيت.
         </p>
         <p className="muted" style={{ fontSize: 15.5 }}>
-          الكتالوج المدمج كتالوج بداية قابل للتعديل وليس برنامجاً رسمياً لأي جامعة،
+          الكتالوج رُوجع تخصصاً بتخصص وقورن بجامعات جزائرية عدة، وهو مكتبة وطنية جامعة: التخصصات والمقاييس تختلف من جامعة لأخرى، فليس برنامجاً رسمياً لجامعة بعينها،
           والمحتوى الذي ينشره الطلبة يبقى مسؤولية ناشريه مع إمكانية الإبلاغ والإشراف.
         </p>
       </div>
@@ -799,7 +799,7 @@ export function AboutPage({ modules, go, setNotice }) {
         </p>
       </div>
       <p className="muted" style={{ textAlign: 'center', marginTop: 16 }}>
-        SEGC v1.5.1 — من مجموعة VISION &amp; ELITE DZ
+        SEGC v2.0.0 — من مجموعة VISION &amp; ELITE DZ
       </p>
     </>
   );

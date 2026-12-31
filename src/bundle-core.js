@@ -42,10 +42,10 @@ export const pickSeeded = (bank, seedStr, count) => seededShuffle(bank || [], se
 /* ================= Student modules ================= */
 export function studentModules(modules, student) {
   if (!student) return modules || [];
-  const mine = (modules || []).filter((m) => m.deptId === student.deptId && m.level === student.level
+  const mine = (modules || []).filter((m) => (m.deptId === student.deptId || m.deptId === 'common') && m.level === student.level
     && (m.specialty === student.specialty || m.specialty === 'جذع مشترك' || m.specialty.startsWith('مسار')));
   if (mine.length) return mine;
-  const dept = (modules || []).filter((m) => m.deptId === student.deptId);
+  const dept = (modules || []).filter((m) => (m.deptId === student.deptId || m.deptId === 'common'));
   return dept.length ? dept : (modules || []);
 }
 
@@ -230,7 +230,7 @@ export function progressMap(modules, attempts, student, levels) {
   const currentIdx = Math.max(0, LEVEL_ORDER.indexOf(student?.level || '1L'));
   return LEVEL_ORDER.map((levelId, idx) => {
     const levelMods = (modules || []).filter((m) => m.level === levelId
-      && (!student || m.deptId === student.deptId)
+      && (!student || (m.deptId === student.deptId || m.deptId === 'common'))
       && (!student || m.specialty === student.specialty || m.specialty === 'جذع مشترك' || m.specialty.startsWith('مسار')));
     const attempted = levelMods.filter((m) => countByModule.has(m.id));
     const passed = levelMods.filter((m) => (bestByModule.get(m.id) ?? -1) >= 10);

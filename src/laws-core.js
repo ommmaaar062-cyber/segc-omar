@@ -5,8 +5,9 @@
 import { BANKS_A } from './laws-part-a.js';
 import { BANKS_B } from './laws-part-b.js';
 import { BANKS_C } from './laws-part-c.js';
+import { BANKS_D } from './laws-part-d.js';
 
-export const LAW_BANKS = { ...BANKS_A, ...BANKS_B, ...BANKS_C };
+export const LAW_BANKS = { ...BANKS_A, ...BANKS_B, ...BANKS_C, ...BANKS_D };
 
 const toLaw = (bank) => ([name, formula, symbols, example, calc, expect, unit]) =>
   ({ name, formula, symbols, example, calc, expect, unit, bank });
@@ -19,6 +20,7 @@ const COMBOS = {
   macro: [['macro', 40], ['finance', 20]],
   accounting: [['accounting', 50]],
   finance: [['finance', 50]],
+  finmath: [['finmath', 50]],
   tax: [['tax', 32], ['accounting', 30]],
   marketing: [['marketing', 36], ['stats', 25]],
   management: [['management', 44], ['stats', 15]],
@@ -43,7 +45,8 @@ export function lawBankKeyFor(mod) {
   if (/منهجية|بحث|مذكرة|تربص|حلقة|توثيق/.test(n)) return 'method';
   if (/جباية|ضريبة|رسوم|جمارك/.test(n)) return 'tax';
   if (/محاسبة|تدقيق|مراجعة|معايير|قوائم مالية|SCF|IAS/.test(n)) return 'accounting';
-  if (/رياضيات مالية|مالية|تمويل|أسواق مالية|بورصة|استثمار|محفظة|بنوك|صيرفة|نقدي/.test(n) && !/مالية عمومية/.test(n)) return 'finance';
+  if (/رياضيات مالية/.test(n)) return 'finmath';
+  if (/مالية|تمويل|أسواق مالية|بورصة|استثمار|محفظة|بنوك|صيرفة|نقدي/.test(n) && !/مالية عمومية/.test(n)) return 'finance';
   if (/إحصاء|قياسي|احتمال|كمي|استشراف|تحليل البيانات/.test(n)) return 'stats';
   if (/رياضيات|بحوث العمليات|برمجة خطية/.test(n)) return 'math';
   if (/اقتصاد جزئي|جزئي/.test(n)) return 'micro';

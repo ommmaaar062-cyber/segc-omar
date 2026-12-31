@@ -8,7 +8,7 @@ import { applyLawEdits, lawKeyOf } from '../src/law-edits.js';
 let fails = 0;
 const ok = (c, m) => { if (!c) { fails++; if (fails <= 20) console.log('FAIL', m); } };
 const mods = buildCatalog();
-ok(mods.length === 1438, `modules=${mods.length}`);
+ok(mods.length === 1440, `modules=${mods.length}`);
 ok(UNIVERSITY_FILE_LINKS.length >= 12, `university links=${UNIVERSITY_FILE_LINKS.length}`);
 
 for (const m of mods) {

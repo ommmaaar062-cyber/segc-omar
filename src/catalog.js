@@ -72,20 +72,24 @@ const COMMON_1L = [
   ['قانون تجاري', 'S2'], ['إعلام آلي 01', 'S2'], ['لغة أجنبية 02', 'S2'],
 ];
 
-// 2L — four branches, 16 modules each (8/semester). Macroeconomics 01/02 live
-// here (S3/S4), as in Algerian universities.
+// 2L — four branches, 16 modules each (8/semester) + رياضيات مالية in S4 for
+// every branch (v2.7, Omar): mgmt/acct already had it inside the 16, econ/comm
+// gain it as a 9th S4 module (17 in branch) — no module removed, new IDs only.
+// Macroeconomics 01/02 live here (S3/S4), as in Algerian universities.
 const TRACKS_2L = {
   econ: [
     ['اقتصاد كلي 01', 'S3'], ['إحصاء 03', 'S3'], ['منهجية البحث العلمي', 'S3'], ['مالية عمومية', 'S3'],
     ['اقتصاد نقدي وأسواق رأس المال', 'S3'], ['محاسبة التسيير', 'S3'], ['تاريخ الوقائع الاقتصادية المعاصرة', 'S3'], ['لغة أجنبية 03', 'S3'],
     ['اقتصاد كلي 02', 'S4'], ['إحصاء 04', 'S4'], ['اقتصاد الجزائر', 'S4'], ['رياضيات المؤسسة', 'S4'],
     ['إعلام آلي 02', 'S4'], ['أخلاقيات العمل ومكافحة الفساد', 'S4'], ['اقتصاد التنمية', 'S4'], ['مقدمة في الذكاء الاصطناعي', 'S4'],
+    ['رياضيات مالية', 'S4'],
   ],
   comm: [
     ['اقتصاد كلي 01', 'S3'], ['أساسيات التسويق 01', 'S3'], ['مدخل إدارة الأعمال', 'S3'], ['إحصاء 03', 'S3'],
     ['منهجية البحث العلمي', 'S3'], ['محاسبة التسيير', 'S3'], ['مالية وتجارة دولية', 'S3'], ['لغة أجنبية 03', 'S3'],
     ['اقتصاد كلي 02', 'S4'], ['أساسيات التسويق 02', 'S4'], ['بحوث العمليات', 'S4'], ['ريادة الأعمال', 'S4'],
     ['قانون تجاري معمق', 'S4'], ['إحصاء 04', 'S4'], ['سلوك المستهلك', 'S4'], ['إعلام آلي 02', 'S4'],
+    ['رياضيات مالية', 'S4'],
   ],
   mgmt: [
     ['اقتصاد كلي 01', 'S3'], ['مدخل إدارة الأعمال', 'S3'], ['إحصاء 03', 'S3'], ['منهجية البحث العلمي', 'S3'],
@@ -144,7 +148,7 @@ export const NEW_MODULES = {
 export const NEW_MODULES_COUNT = Object.values(NEW_MODULES).reduce((a, x) => a + x.length, 0); // 24
 
 // Build the seeded module catalog deterministically:
-// 18 common-trunk + 64 L2 branch + 37 specialties x 36 + 24 new = 1438 modules.
+// 18 common-trunk + 66 L2 branch + 37 specialties x 36 + 24 new = 1440 modules.
 export function buildCatalog() {
   const modules = [];
   const push = (name, level, semester, deptId, specialty, index = 0, isNew = false) => {
@@ -156,7 +160,7 @@ export function buildCatalog() {
   };
   COMMON_1L.forEach(([name, sem], i) => push(name, '1L', sem, COMMON_DEPT_ID, COMMON_SPECIALTY, i % 9));
   for (const dept of BRANCH_DEPARTMENTS) {
-    TRACKS_2L[dept.id].forEach(([name, sem], i) => push(name, '2L', sem, dept.id, `مسار ${dept.name}`, i % 8));
+    TRACKS_2L[dept.id].forEach(([name, sem], i) => push(name, '2L', sem, dept.id, `مسار ${dept.name}`, i % 8, name === 'رياضيات مالية'));
   }
   const levelSem = { '3L': ['S5', 'S6'], M1: ['S1', 'S2'], M2: ['S3', 'S4'] };
   for (const dept of BRANCH_DEPARTMENTS) {

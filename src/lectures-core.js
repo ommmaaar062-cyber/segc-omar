@@ -63,7 +63,12 @@ const CURATED = [
   [/محاسبة مالية|تسيير مالي|تحليل مالي/, [
     ['سلسلة الميزانية المالية ورأس المال العامل FRng وBFR وTN — جامعة بسكرة (PDF)', 'http://archive.univ-biskra.dz/moodle2023/pluginfile.php/610168/mod_resource/content/1/%D8%AD%D9%84%20%D8%A7%D9%84%D8%B3%D9%84%D8%B3%D8%A9%20%D8%A7%D9%84%D8%A3%D9%88%D9%84%D9%89.pdf'],
   ]],
-  [/رياضيات مالية|مالية المؤسسة|اختيار الاستثمار|تقييم المشاريع/, [
+  [/رياضيات مالية/, [
+    ['مطبوعة الرياضيات المالية لطلبة السنة الثانية ليسانس — جامعة الجزائر 3 (PDF)', 'https://dspace.univ-alger3.dz/jspui/bitstream/123456789/9066/1/%d9%85%d8%b7%d8%a8%d9%88%d8%b9%d8%a9%20%d8%a7%d9%84%d8%b1%d9%8a%d8%a7%d8%b6%d9%8a%d8%a7%d8%aa%20%d8%a7%d9%84%d9%85%d8%a7%d9%84%d9%8a%d8%a9.pdf'],
+    ['محاضرات في الرياضيات المالية: دروس وتمارين محلولة — جامعة الجزائر 3 (PDF)', 'https://dspace.univ-alger3.dz/jspui/bitstream/123456789/7810/1/%d9%85%d8%b7%d8%a8%d9%88%d8%b9%d8%a9%20%d9%81%d9%8a%20%d8%a7%d9%84%d8%b1%d9%8a%d8%a7%d8%b6%d9%8a%d8%a7%d8%aa%20%d8%a7%d9%84%d9%85%d8%a7%d9%84%d9%8a%d8%a9506.pdf'],
+    ['مطبوعة الرياضيات المالية لأقسام المحاسبة والتسيير والتجارية والاقتصادية — جامعة الجزائر 3 (PDF)', 'https://dspace.univ-alger3.dz/jspui/bitstream/123456789/10475/1/%d9%85%d8%b7%d8%a8%d9%88%d8%b9%d8%a9%20%d8%b7%d8%a7%d9%84%d9%85%20%d8%b2%d9%8a%d9%86%20%d8%a7%d9%84%d8%af%d9%8a%d9%86%20%d8%a7%d9%84%d8%b1%d9%8a%d8%a7%d8%b6%d9%8a%d8%a7%d8%aa%20%d8%a7%d9%84%d9%85%d8%a7%d9%84%d9%8a%d8%a9.pdf'],
+  ]],
+  [/مالية المؤسسة|اختيار الاستثمار|تقييم المشاريع/, [
     ['معايير تقييم واختيار الاستثمارات VAN وTRI — جامعة بسكرة (PDF)', 'http://archive.univ-biskra.dz/moodle2020/pluginfile.php/332751/mod_resource/content/1/%D8%A7%D9%84%D9%81%D8%B5%D9%84%20%D8%A7%D9%84%D8%B1%D8%A7%D8%A8%D8%B9%20%D9%85%D8%B9%D8%A7%D9%8A%D9%8A%D8%B1%20%D8%AA%D9%82%D9%8A%D9%8A%D9%85%20%D9%88%D8%A7%D8%AE%D8%AA%D9%8A%D8%A7%D8%B1%20%D8%A7%D9%84%D8%A7%D8%B3%D8%AA%D8%AB%D9%85%D8%A7%D8%B1%D8%A7%D8%AA.pdf'],
     ['محاضرة تقييم المشاريع: VAN وTRI — جامعة البليدة 2 (PDF)', 'https://elearning.univ-blida2.dz/pluginfile.php/245220/mod_resource/content/1/المحاضرة 09.pdf?forcedownload=1'],
   ]],

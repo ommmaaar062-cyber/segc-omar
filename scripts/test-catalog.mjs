@@ -5,7 +5,7 @@ import { buildMigrationMap, migrateLocalStorage } from '../src/catalog-migration
 let fail = 0;
 const check = (name, cond) => { console.log(`${cond ? 'OK' : 'FAIL'} ${name}`); if (!cond) fail++; };
 const mods = buildCatalog();
-check('total 1438', mods.length === 1438);
+check('total 1440', mods.length === 1440);
 check('unique ids', new Set(mods.map((m) => m.id)).size === mods.length);
 check('37 specialties', SPECIALTIES_COUNT === 37);
 check('common first', DEPARTMENTS[0].id === 'common');
@@ -16,7 +16,8 @@ check('tronc 18 (9+9)', tronc.length === 18
 check('no macro in L1', !tronc.some((m) => /اقتصاد كلي/.test(m.name)));
 for (const d of ['econ', 'comm', 'acct', 'mgmt']) {
   const l2 = mods.filter((m) => m.level === '2L' && m.deptId === d);
-  check(`L2 ${d} 16`, l2.length === 16);
+  check(`L2 ${d} count`, l2.length === (['econ', 'comm'].includes(d) ? 17 : 16));
+  check(`L2 ${d} رياضيات مالية S4 جديد`, l2.some((m) => m.name === 'رياضيات مالية' && m.semester === 'S4' && m.isNew));
   check(`L2 ${d} macro S3/S4`, l2.some((m) => m.name === 'اقتصاد كلي 01' && m.semester === 'S3')
     && l2.some((m) => m.name === 'اقتصاد كلي 02' && m.semester === 'S4'));
 }
@@ -42,9 +43,10 @@ for (const [k, list] of specs) {
 }
 check('no template مدخل إلى in master', !mods.some((m) => ['M1', 'M2'].includes(m.level) && m.name.startsWith('مدخل إلى')));
 check('no متقدم/معمق suffix', !mods.some((m) => /— (متقدم|معمق)$/.test(m.name)));
-check('24 new modules 6/dept', mods.filter((m) => m.isNew).length === 24
-  && ['econ', 'comm', 'acct', 'mgmt'].every((d) => mods.filter((m) => m.isNew && m.deptId === d).length === 6));
-check('new modules specialty track', mods.filter((m) => m.isNew).every((m) => m.specialty === 'مقاييس جديدة'));
+check('24 new-track modules 6/dept', mods.filter((m) => m.isNew && m.specialty === 'مقاييس جديدة').length === 24
+  && ['econ', 'comm', 'acct', 'mgmt'].every((d) => mods.filter((m) => m.isNew && m.specialty === 'مقاييس جديدة' && m.deptId === d).length === 6));
+check('رياضيات مالية L2 in all 4 branches', ['econ', 'comm', 'acct', 'mgmt'].every((d) =>
+  mods.filter((m) => m.level === '2L' && m.deptId === d && m.name === 'رياضيات مالية').length === 1));
 // Migration: all 786 old ids mapped to existing new ids.
 const map = buildMigrationMap(mods);
 const newIds = new Set(mods.map((m) => m.id));

@@ -11,7 +11,7 @@ import { applyLawEdits, validateLawPayload, lawKeyOf, symbolKeyOf } from '../src
 let fails = 0;
 const ok = (cond, msg) => { if (!cond) { fails++; if (fails <= 30) console.log('FAIL', msg); } };
 const mods = buildCatalog();
-ok(mods.length === 1438, `modules=${mods.length}`);
+ok(mods.length === 1440, `modules=${mods.length}`);
 
 let bankLaws = 0; let numericChecked = 0; let symbolicChecked = 0; let unitChecked = 0;
 for (const [bank, entries] of Object.entries(LAW_BANKS)) {
@@ -36,7 +36,7 @@ for (const [bank, entries] of Object.entries(LAW_BANKS)) {
     unitChecked++;
   }
 }
-ok(bankLaws === 506, `bankLaws=${bankLaws}`);
+ok(bankLaws === 556, `bankLaws=${bankLaws}`);
 
 // Corrected notation (v2.6, vs Algerian مطبوعات)
 const allFormulas = Object.values(LAW_BANKS).flat().map((e) => `${e[0]} ${e[1]} ${e[2]}`).join('\n');

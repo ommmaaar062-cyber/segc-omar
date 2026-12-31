@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { ReadButton } from './tools.jsx';
 import {
-  moduleLectures, moduleLaws, lecturesPlainText, CURRICULUM_SOURCES, LECTURES_NOTE,
+  moduleLectures, moduleLaws, lecturesPlainText, CURRICULUM_SOURCES, UNIVERSITY_FILE_LINKS, UNIVERSITY_FILES_NOTE, LECTURES_NOTE,
 } from './lectures-core.js';
 
 const PROGRESS_KEY = 'segc_lecture_progress_v1';
@@ -34,7 +34,34 @@ export function SourcesBlock() {
           <li key={name}>{url ? <a href={url} target="_blank" rel="noreferrer">{name}</a> : name}</li>
         ))}
       </ul>
+      <h3>ملفات ومصادر الجامعات</h3>
+      <p className="muted">{UNIVERSITY_FILES_NOTE}</p>
+      <ul>
+        {UNIVERSITY_FILE_LINKS.map(([name, url]) => (
+          <li key={name}><a href={url} target="_blank" rel="noreferrer">{name}</a></li>
+        ))}
+      </ul>
     </div>
+  );
+}
+
+export function PdfButton({ mod, kind = 'module', lecture = null, setNotice, label }) {
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const { downloadPdf } = await import('./pdf-export.js');
+      const r = await downloadPdf(mod, kind, lecture);
+      setNotice?.(`تم إنشاء ملف PDF (${r.pages} صفحة) وتحميله.`);
+    } catch (e) {
+      setNotice?.(`تعذر إنشاء PDF: ${e.message}`);
+    } finally { setBusy(false); }
+  };
+  return (
+    <button className="btn small" onClick={run} disabled={busy}>
+      <Icon name="file-text" size={15} /> {busy ? 'جارٍ إنشاء PDF…' : label}
+    </button>
   );
 }
 
@@ -52,7 +79,8 @@ export function LawsTab({ mod, setNotice }) {
         <input placeholder="ابحث في القوانين أو الرموز (مثال: VAN، TVA، σ)…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="بحث في القوانين والرموز" />
         <div className="row" style={{ marginTop: 10 }}>
           <button className="btn small" onClick={() => { navigator.clipboard?.writeText(text); setNotice?.('نُسخ ملخص القوانين.'); }}>نسخ الملخص</button>
-          <button className="btn secondary small" onClick={() => printText(laws.title, text)}>طباعة / PDF</button>
+          <PdfButton mod={mod} kind="laws" setNotice={setNotice} label="تحميل ملخص القوانين PDF" />
+          <button className="btn secondary small" onClick={() => printText(laws.title, text)}>طباعة</button>
           <button className="btn secondary small" onClick={() => downloadText(`قوانين-${mod.name}.txt`, text)}>تحميل</button>
           <ReadButton text={() => text} />
         </div>
@@ -105,7 +133,8 @@ export function LecturesTab({ mod, student, setNotice, FavButton }) {
         <div className="progress" aria-hidden="true"><div style={{ width: `${done.length * 5}%` }} /></div>
         <input placeholder="ابحث في المحاضرات…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="بحث في المحاضرات" style={{ marginTop: 10 }} />
         <div className="row" style={{ marginTop: 10 }}>
-          <button className="btn small" onClick={() => printText(`محاضرات ${mod.name}`, lecturesPlainText(mod))}>طباعة المحاضرات والقوانين / PDF</button>
+          <PdfButton mod={mod} kind="module" setNotice={setNotice} label="تحميل محاضرات المقياس PDF (20 محاضرة + القوانين)" />
+          <button className="btn secondary small" onClick={() => printText(`محاضرات ${mod.name}`, lecturesPlainText(mod))}>طباعة المحاضرات والقوانين</button>
           <button className="btn secondary small" onClick={() => downloadText(`محاضرات-${mod.name}.txt`, lecturesPlainText(mod))}>تحميل المحاضرات</button>
         </div>
       </div>
@@ -132,6 +161,7 @@ export function LecturesTab({ mod, student, setNotice, FavButton }) {
                 <button className="btn small" onClick={() => toggleDone(l.number)}>
                   {done.includes(l.number) ? 'إلغاء الإنجاز' : 'علّم كمنجزة'}
                 </button>
+                <PdfButton mod={mod} kind="lecture" lecture={l} setNotice={setNotice} label="تحميل هذه المحاضرة PDF" />
                 <ReadButton text={() => `${l.title}. ${l.sections.map((s) => s.body).join(' ')}`} />
                 {FavButton && (
                   <FavButton student={student} setNotice={setNotice} small

@@ -1,4 +1,4 @@
-// SEGC v2.4 lectures: 20 original structured lectures per module + laws summary.
+// SEGC v2.5 lectures: 20 original structured lectures per module + laws summary.
 // Content is written for SEGC, aligned to Algerian SEGC curricula cross-checked
 // across universities (see CURRICULUM_SOURCES). It is NOT copied lecture text
 // from any university; students must verify with their own teacher/program.
@@ -23,6 +23,23 @@ export const CURRICULUM_SOURCES = [
   ['وزارة اقتصاد المعرفة والمؤسسات الناشئة والمؤسسات المصغرة — ريادة الأعمال والابتكار', ''],
   ['المحافظة السامية للرقمنة — الاستراتيجية الوطنية للتحول الرقمي', ''],
 ];
+// Official faculty/program pages where Algerian universities publish their own
+// lecture files. SEGC links to them; it does not rehost university files.
+export const UNIVERSITY_FILE_LINKS = [
+  ['جامعة الجزائر 3 — كلية العلوم الاقتصادية والعلوم التجارية وعلوم التسيير', 'https://fsecg.univ-alger3.dz/?page_id=434'],
+  ['جامعة قسنطينة 2 — كلية العلوم الاقتصادية والتجارية وعلوم التسيير', 'https://segc.univ-constantine2.dz/dep_economie/'],
+  ['جامعة البليدة 2 — كلية العلوم الاقتصادية والتجارية وعلوم التسيير', 'https://en.univ-blida2.dz/faculty-of-economics-commerce-and-management-sciences/'],
+  ['جامعة تلمسان — كلية العلوم الاقتصادية والتجارية وعلوم التسيير', 'https://fseg.univ-tlemcen.dz/fr/pages/25/portrait-de-la-facult'],
+  ['جامعة سطيف 1 — قسم علوم التسيير', 'https://eco.univ-setif.dz/t-ryf-balqsm-t'],
+  ['جامعة تيزي وزو — كلية العلوم الاقتصادية والتجارية وعلوم التسيير', 'https://www.ummto.dz/fsecsg/wp-content/uploads/2025/10/Emploi-du-temps-L1-C1.pdf'],
+  ['المركز الجامعي تيبازة — الجذع المشترك والسداسي الثالث', 'https://segc.cu-tipaza.dz/%d8%a7%d9%84%d8%b3%d8%af%d8%a7%d8%b3%d9%8a-%d8%a7%d9%84%d8%ab%d8%a7%d9%84%d8%ab/'],
+  ['جامعة قالمة — شعبة العلوم التجارية', 'https://ent.univ-guelma.dz/portes/direct/uploads/Filiere_36.pdf'],
+  ['جامعة أم البواقي — كلية العلوم الاقتصادية والتجارية وعلوم التسيير', 'https://www.univ-oeb.dz/fsecg/%d9%84%d9%8a%d8%b3%d8%a7%d9%86%d8%b3-%d9%81%d9%8a-%d8%a7%d9%84%d8%a7%d9%82%d8%aa%d8%b5%d8%a7%d8%af-%d8%a7%d9%84%d9%83%d9%85%d9%8a/'],
+  ['جامعة وهران 2 — كلية العلوم الاقتصادية والتجارية وعلوم التسيير', 'https://fscg.univ-oran2.dz/'],
+  ['جامعة عنابة (باجي مختار) — كلية العلوم الاقتصادية والتجارية وعلوم التسيير', 'https://facsceg.univ-annaba.dz/'],
+  ['جامعة بجاية (عبد الرحمن ميرة) — عروض التكوين', 'https://offres-formations.univ-bejaia.dz/'],
+];
+export const UNIVERSITY_FILES_NOTE = 'ملفات ومحاضرات الجامعات الرسمية ملك للجامعات وأساتذتها؛ هذه روابط صفحات الكليات والبرامج الرسمية حيث تنشر كل جامعة ملفاتها، ولا نعيد نشر ملفاتها داخل SEGC.';
 export const LECTURES_NOTE = 'محاضرات منظمة وفق برامج جامعات جزائرية — ليست نسخًا حرفيًا من محاضرات أي جامعة، وتحقّق دائمًا من أستاذك وبرنامج جامعتك، فالمقاييس والمحاور تختلف قليلًا بين الجامعات. القوانين والرموز صيغ قياسية معتمدة في تدريس هذه المقاييس بالجامعات الجزائرية (برموز فرنسية معتادة مثل PIB وTVA وVAN)، وليست «معتمدة رسميًا من كل جامعة» على حدة.';
 
 // Hand-written 10-lecture topic progressions for common-trunk + L2 core modules.

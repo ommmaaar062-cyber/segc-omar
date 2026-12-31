@@ -1,4 +1,4 @@
-// SEGC v2.4 laws engine (re-audited v2.4: standard Algerian-university notation): expanded ملخص القوانين per module (toward 50 genuine
+// SEGC v2.5 laws engine (re-audited v2.5 again: standard Algerian-university notation): expanded ملخص القوانين per module (toward 50 genuine
 // laws/rules where the field has them; honest count otherwise — never padded),
 // standard symbols as taught in Algerian universities, symbols glossary first.
 // Banks are original SEGC content; formulas are standard and unchanged.

@@ -506,6 +506,9 @@ export default function App() {
             <button type="button" className="btn ghost small" onClick={() => go('about')}>
               <Icon name="info" size={15} /> {t(lang, 'about')}
             </button>
+            <a className="btn ghost small" href="https://github.com/ommmaaar062-cyber/segc-omar/releases/download/v3.0.0-android/segc.apk">
+              <Icon name="smartphone" size={15} /> تحميل تطبيق أندرويد
+            </a>
             <button type="button" className="btn ghost small" onClick={() => go('suggestions')}>
               <Icon name="lightbulb" size={15} /> صندوق الاقتراحات
             </button>

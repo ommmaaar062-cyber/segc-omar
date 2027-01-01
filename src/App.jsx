@@ -58,7 +58,7 @@ const deptName = (id) => DEPARTMENTS.find((d) => d.id === id)?.name || id;
 const levelName = (id) => LEVELS.find((l) => l.id === id)?.name || id;
 const DEPT_TONE = { common: 'blue', econ: 'green', comm: 'sky', acct: 'gold', mgmt: 'violet' };
 const DEPT_DESC = {
-  common: 'السنة الأولى: مقاييس الجذع المشترك للميدان كاملاً (18 مقياساً)',
+  common: 'السنة الأولى: مقاييس الجذع المشترك للميدان كاملاً (21 مقياساً)',
   econ: 'الاقتصاد الجزئي والكلي، النقود والبنوك، والسياسات الاقتصادية',
   comm: 'التسويق، التجارة الدولية، والتجارة الإلكترونية',
   acct: 'المحاسبة المالية، التدقيق، الجباية، ومالية المؤسسة',
@@ -500,7 +500,7 @@ export default function App() {
             specialtiesOf={specialtiesOf} questionsOf={questionsOf} setNotice={setNotice} />
         )}
         <footer className="app-footer">
-          <span>SEGC v3.0.3 — المنصة الجامعية الرقمية، تم تطويره من عمر قويدري</span>
+          <span>SEGC v3.1.0 — المنصة الجامعية الرقمية، تم تطويره من عمر قويدري</span>
           <span className="app-footer-links">
             <button type="button" className="btn ghost small" onClick={() => go('about')}>
               <Icon name="info" size={15} /> {t(lang, 'about')}

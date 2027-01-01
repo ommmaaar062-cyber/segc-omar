@@ -53,6 +53,19 @@ const google = (q) => `https://www.google.com/search?q=${enc(q)}`;
 
 // Curated direct مطبوعات verified by web search (university repositories).
 const CURATED = [
+  [/تاريخ وقائع الجزائر/, [
+    ['مطبوعة تاريخ الجزائر العام — جامعة غليزان، سنة أولى جذع مشترك (مصدر رسمي جامعي)', 'https://dspace48.univ-relizane.dz/bitstreams/3d22392e-c2d6-4830-8f84-2d98fed8f154/download'],
+    ['مطبوعة تاريخ الجزائر السياسي — جامعة سطيف 2، سنة أولى جذع مشترك (PDF رسمي)', 'https://cte.univ-setif2.dz/moodle/pluginfile.php/404490/mod_resource/content/0/%D9%85%D8%B7%D8%A8%D9%88%D8%B9%D8%A9%20%D8%AA%D8%A7%D8%B1%D9%8A%D8%AE%20%D8%A7%D9%84%D8%AC%D8%B2%D8%A7%D8%A6%D8%B1%20%D8%A7%D9%84%D8%B3%D9%8A%D8%A7%D8%B3%D9%8A.pdf'],
+    ['برنامج Histoire de l\'Algérie — جامعة بشار، سداسي أول وحدة أفقية (مصدر رسمي جامعي)', 'https://elearn.univ-bechar.dz/course/index.php?categoryid=6518&lang=ar'],
+    ['وزارة التعليم العالي والبحث العلمي — ستينية استقلال الجزائر 5 جويلية 1962 (مصدر رسمي)', 'https://www.mesrs.dz/60eme-anniversaire-de-lindependance-de-lalgerie-ar/'],
+  ]],
+  [/بايثون/, [
+    ['وثائق بايثون الرسمية — الدليل التعليمي Python Tutorial (python.org)', 'https://docs.python.org/release/3.9.20/tutorial/index.html'],
+    ['وثائق بايثون الرسمية — مدخل إلى بايثون: أعداد ونصوص وقوائم (python.org)', 'https://docs.python.org/release/3.9.20/tutorial/introduction.html'],
+    ['أساسيات البرمجة بلغة بايثون، سنة أولى جذع مشترك — جامعة الوادي (مصدر رسمي جامعي)', 'https://e-learning.univ-eloued.dz/course/index.php?categoryid=149'],
+    ['أساسيات البرمجة بالبايثون 2، سداسي ثانٍ — جامعة الأغواط (مصدر رسمي جامعي)', 'https://e-learning.lagh-univ.dz/course/index.php?categoryid=4219&lang=ar'],
+    ['مطبوعة Python Programming وفق برنامج وزارة التعليم العالي — جامعة تيارت (PDF رسمي)', 'https://fsa.univ-tiaret.dz/images/doc/COURS/Polycopie-PythonProgramming.pdf'],
+  ]],
   [/اقتصاد جزئي/, [
     ['مطبوعة محاضرات في الاقتصاد الجزئي مع أمثلة محلولة — جامعة سكيكدة (PDF)', 'http://dspace.univ-skikda.dz:4000/bitstreams/51b7d6a2-bc7e-46f7-a08f-e8fbe163c3dd/download'],
     ['مطبوعة بيداغوجية في الاقتصاد الجزئي 1 — جامعة الأمير عبد القادر قسنطينة (PDF)', 'http://dspace.univ-emir-constantine.edu.dz/jspui/bitstream/123456789/5815/1/%d9%85%d8%b7%d8%a8%d9%88%d8%b9%d8%a9%20%d8%a7%d9%82%d8%aa%d8%b5%d8%a7%d8%af%20%d8%ac%d8%b2%d8%a6%d9%8a%201.pdf'],
@@ -224,6 +237,7 @@ export const FIELD_LABELS = {
   math: 'الرياضيات وبحوث العمليات', method: 'منهجية البحث',
   it: 'الإعلام الآلي ونظم المعلومات', language: 'اللغات الأجنبية',
   general: 'الاقتصاد والتسيير — مراجع عامة',
+  python: 'أساسيات البرمجة بلغة بايثون', history: 'تاريخ وقائع الجزائر',
 };
 export const FIELD_BOOKS = {
   micro: [
@@ -331,6 +345,22 @@ export const FIELD_BOOKS = {
     ['Bescherelle', 'فن تصريف الأفعال الفرنسية (L’art de conjuguer)', 'مرجع تصريف الأفعال في اللغة الفرنسية'],
     ['Maurice Grevisse & André Goosse', 'الاستعمال الجيد للفرنسية (Le bon usage)', 'مرجع قواعد اللغة الفرنسية'],
   ],
+  python: [
+    ['Python Software Foundation', 'وثائق بايثون الرسمية والدليل التعليمي (docs.python.org)', 'المصدر الرسمي لصياغة لغة بايثون ودوالها'],
+    ['جامعة الوادي', 'أساسيات البرمجة بلغة بايثون — سنة أولى جذع مشترك', 'برنامج جامعي رسمي: متغيرات وشروط وحلقات ودوال وملفات'],
+    ['جامعة الأغواط', 'أساسيات البرمجة بالبايثون 2 — سداسي ثانٍ', 'برنامج جامعي رسمي: NumPy وPandas وMatplotlib وstatsmodels'],
+    ['جامعة تيارت', 'مطبوعة Python Programming وفق برنامج وزارة التعليم العالي', 'مطبوعة جامعية رسمية في برمجة بايثون'],
+    ['جامعة سوق أهراس', 'أساسيات البرمجة بالبايثون 1 — سداسي أول', 'مساق جامعي رسمي في الخوارزميات وأساسيات البرمجة'],
+    ['Python Software Foundation', 'مرجع مكتبة بايثون القياسية (docs.python.org)', 'المصدر الرسمي لدوال ووحدات بايثون القياسية'],
+  ],
+  history: [
+    ['جامعة غليزان', 'مطبوعة تاريخ الجزائر العام — سنة أولى جذع مشترك', 'مطبوعة بيداغوجية جامعية رسمية من ما قبل التاريخ إلى ما بعد الاستقلال'],
+    ['جامعة سطيف 2', 'مطبوعة تاريخ الجزائر السياسي — سنة أولى جذع مشترك', 'مطبوعة جامعية رسمية: عثماني واحتلال ومقاومة وحركة وطنية وثورة'],
+    ['جامعة بشار', 'برنامج Histoire de l\'Algérie — سداسي أول', 'برنامج جامعي رسمي في تاريخ الجزائر السياسي والاجتماعي والثقافي'],
+    ['وزارة التعليم العالي والبحث العلمي', 'ستينية استقلال الجزائر', 'مصدر وزاري رسمي حول استقلال 5 جويلية 1962'],
+    ['وزارة التعليم العالي والبحث العلمي', 'يوم الطالب 19 ماي 1956', 'مصدر وزاري رسمي حول إضراب الطلبة والتحاقهم بالثورة'],
+    ['جامعة المسيلة', 'مطبوعة تاريخ الجزائر العام — سنة أولى علوم إنسانية', 'مطبوعة جامعية رسمية في مراحل تاريخ الجزائر'],
+  ],
   general: [
     ['Paul A. Samuelson & William D. Nordhaus', 'الاقتصاد (Economics)', 'مرجع كلاسيكي في مبادئ الاقتصاد'],
     ['N. Gregory Mankiw', 'مبادئ الاقتصاد (Principles of Economics)', 'مدخل جامعي شامل للاقتصاد'],
@@ -359,6 +389,8 @@ export const FIELD_JOURNALS = {
   it: journalSet(['258', '63', '85']),
   language: journalSet(['258', '63', '85']),
   general: journalSet(['63', '258', '85', '109']),
+  python: journalSet(['258', '63', '85']),
+  history: journalSet(['258', '63', '85']),
 };
 export function refsFieldKeyFor(mod) {
   const key = lawBankKeyFor(mod);

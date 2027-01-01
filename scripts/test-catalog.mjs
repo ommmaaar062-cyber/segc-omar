@@ -5,14 +5,15 @@ import { buildMigrationMap, migrateLocalStorage } from '../src/catalog-migration
 let fail = 0;
 const check = (name, cond) => { console.log(`${cond ? 'OK' : 'FAIL'} ${name}`); if (!cond) fail++; };
 const mods = buildCatalog();
-check('total 1440', mods.length === 1440);
+check('total 1443', mods.length === 1443);
 check('unique ids', new Set(mods.map((m) => m.id)).size === mods.length);
 check('37 specialties', SPECIALTIES_COUNT === 37);
 check('common first', DEPARTMENTS[0].id === 'common');
 const tronc = mods.filter((m) => m.deptId === 'common');
-check('tronc 18 (9+9)', tronc.length === 18
-  && tronc.filter((m) => m.semester === 'S1').length === 9
-  && tronc.filter((m) => m.semester === 'S2').length === 9);
+check('tronc 21 (11+10)', tronc.length === 21
+  && tronc.filter((m) => m.semester === 'S1').length === 11
+  && tronc.filter((m) => m.semester === 'S2').length === 10);
+check('v3.1 modules official', tronc.some(m=>m.name==='تاريخ وقائع الجزائر'&&m.semester==='S1'&&m.isNew) && tronc.some(m=>m.name==='أساسيات بايثون 1'&&m.semester==='S1'&&m.isNew) && tronc.some(m=>m.name==='بايثون 2'&&m.semester==='S2'&&m.isNew));
 check('no macro in L1', !tronc.some((m) => /اقتصاد كلي/.test(m.name)));
 for (const d of ['econ', 'comm', 'acct', 'mgmt']) {
   const l2 = mods.filter((m) => m.level === '2L' && m.deptId === d);

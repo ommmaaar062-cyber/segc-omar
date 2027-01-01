@@ -298,7 +298,7 @@ export default function App() {
     if (!authReady) {
       return (
         <div className="auth-gate"><div className="auth-card auth-brand">
-          <img src={`${import.meta.env.BASE_URL}icons/icon-192.png`} alt="SEGC" />
+          <img src={`${import.meta.env.BASE_URL}icons/icon-512.png?v=321`} alt="SEGC — معًا نحو النجاح" />
           <h1>SEGC</h1><p>جارٍ التحقق من جلستك…</p>
         </div></div>
       );
@@ -313,7 +313,7 @@ export default function App() {
     <div className="layout">
       <aside className="sidebar">
         <div className="logo">
-          <img src={`${import.meta.env.BASE_URL}icons/icon-192.png`} alt="SEGC" />
+          <img src={`${import.meta.env.BASE_URL}icons/icon-192.png?v=321`} alt="SEGC" />
           <div><b>SEGC</b><small>راجع، تدرّب، ونجّح</small></div>
         </div>
         <p className="muted" style={{ fontSize: 12.5 }}>{supabaseMode ? t(lang, 'cloudMode') : t(lang, 'localMode')}</p>
@@ -503,7 +503,7 @@ export default function App() {
             specialtiesOf={specialtiesOf} questionsOf={questionsOf} setNotice={setNotice} />
         )}
         <footer className="app-footer">
-          <span>SEGC v3.2.0 — المنصة الجامعية الرقمية، تم تطويره من عمر قويدري</span>
+          <span>SEGC v3.2.1 — المنصة الجامعية الرقمية، تم تطويره من عمر قويدري</span>
           <span className="app-footer-links">
             <button type="button" className="btn ghost small" onClick={() => go('about')}>
               <Icon name="info" size={15} /> {t(lang, 'about')}
@@ -758,7 +758,7 @@ function Home({ lang, db, student, modules, go, openModule, openDept, specialtie
     <>
       <section className="hero">
         <div className="hero-head">
-          <span className="hero-badge"><img src={`${import.meta.env.BASE_URL}icons/icon-192.png`} alt="" /></span>
+          <span className="hero-badge"><img src={`${import.meta.env.BASE_URL}icons/icon-512.png?v=321`} alt="SEGC — معًا نحو النجاح" /></span>
           <h1 className="hero-title">SEGC <Icon name="trending-up" size={28} className="hero-arrow" strokeWidth={2.2} /></h1>
         </div>
         <p>{t(lang, 'tagline')}. مقاييس ومحاضرات وملخصات وامتحانات وبنك أسئلة QCM ومساعد ذكاء اصطناعي في مكان واحد — مجاناً للطلبة، دون تسجيل دخول إلى أي منصة أخرى.</p>

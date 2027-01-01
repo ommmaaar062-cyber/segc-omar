@@ -727,7 +727,7 @@ export function AboutPage({ modules, go, setNotice }) {
     <>
       <section className="hero about-hero">
         <div className="hero-head">
-          <span className="hero-badge"><img src={`${import.meta.env.BASE_URL}icons/icon-192.png`} alt="" /></span>
+          <span className="hero-badge"><img src={`${import.meta.env.BASE_URL}icons/icon-512.png?v=321`} alt="SEGC — معًا نحو النجاح" /></span>
           <h1 className="hero-title">SEGC</h1>
         </div>
         <p>
@@ -735,7 +735,7 @@ export function AboutPage({ modules, go, setNotice }) {
           والمحاسبة والمالية في الجزائر: راجع دروسك، تدرّب على الأسئلة، وشارك ملفاتك
           مع زملائك في مكان واحد.
         </p>
-        <p style={{ marginTop: 10 }}><b>SEGC — تم تطويره من عمر قويدري</b></p>
+        <p style={{ marginTop: 10 }}><b>SEGC — معًا نحو النجاح، تم تطويره من عمر قويدري</b></p>
       </section>
 
       <div className="grid" style={{ margin: '16px 0' }}>
@@ -809,7 +809,7 @@ export function AboutPage({ modules, go, setNotice }) {
         </p>
       </div>
       <p className="muted" style={{ textAlign: 'center', marginTop: 16 }}>
-        SEGC v3.2.0 — تم تطويره من عمر قويدري
+        SEGC v3.2.1 — تم تطويره من عمر قويدري
       </p>
     </>
   );

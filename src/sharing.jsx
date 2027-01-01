@@ -65,9 +65,9 @@ export function AuthGate({ db, update, universities, specialtiesOf, theme, setTh
     <div className="auth-gate">
       <div className="auth-card">
         <div className="auth-brand">
-          <img src={`${import.meta.env.BASE_URL}icons/icon-192.png`} alt="SEGC" />
+          <img src={`${import.meta.env.BASE_URL}icons/icon-512.png?v=321`} alt="SEGC — معًا نحو النجاح" />
           <h1>SEGC</h1>
-          <p>المنصة الجامعية الرقمية — راجع، تدرّب، ونجّح</p>
+          <p>المنصة الجامعية الرقمية — معًا نحو النجاح</p>
         </div>
         <div className="auth-points">
           <span><Icon name="share" size={16} /> ملفات ودروس يشاركها الطلبة</span>

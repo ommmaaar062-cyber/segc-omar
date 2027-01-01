@@ -7,7 +7,7 @@ import {
 import {
   loadDb, saveDb, uid, supabaseMode, supabase,
   storeFileBlob, getFileBlob, supabaseProfile, profileToStudent, supabaseUploadFile,
-  supabaseFetchShared, supabaseFetchPosts,
+  supabaseFetchShared, supabaseFetchPosts, refreshSupabaseSession,
 } from './store.js';
 import {
   localShared, buildNotifications, loadNotifState, saveNotifState,
@@ -119,8 +119,7 @@ export default function App() {
     let alive = true;
     (async () => {
       try {
-        const { data } = await supabase.auth.getSession();
-        const user = data.session?.user;
+        const user = await refreshSupabaseSession();
         if (user) {
           const profile = await supabaseProfile(user.id);
           const student = profileToStudent(profile);
@@ -501,7 +500,7 @@ export default function App() {
             specialtiesOf={specialtiesOf} questionsOf={questionsOf} setNotice={setNotice} />
         )}
         <footer className="app-footer">
-          <span>SEGC v3.0.2 — المنصة الجامعية الرقمية، تم تطويره من عمر قويدري</span>
+          <span>SEGC v3.0.3 — المنصة الجامعية الرقمية، تم تطويره من عمر قويدري</span>
           <span className="app-footer-links">
             <button type="button" className="btn ghost small" onClick={() => go('about')}>
               <Icon name="info" size={15} /> {t(lang, 'about')}

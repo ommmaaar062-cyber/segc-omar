@@ -152,6 +152,69 @@ export async function getFileBlob(id) {
 // shared_items to profiles keep working with author_id = anon uid).
 const PROFILE_COLS = 'id,username,name,email,university,level,dept_id,specialty,role,active,avatar,created_at';
 
+
+// ---- Expired-session recovery (v3.0.3) ----
+// An expired anonymous JWT in localStorage used to surface raw as
+// "JWT expired" at the username gate (profile lookup ran before any
+// session check). Now: refresh proactively, and on JWT/401 errors
+// refresh -> signOut + fresh anonymous sign-in -> retry once. The raw
+// error is never shown; only friendly Arabic if the retry also fails.
+export const SESSION_EXPIRED_MSG = 'انتهت الجلسة، عاود الدخول';
+export function isAuthExpiredError(e) {
+  const m = String(e?.message || e || '');
+  return e?.status === 401 || e?.code === 'PGRST301'
+    || /jwt expired|invalid jwt|jwt.*(expired|invalid)|token.*expired|refresh token/i.test(m);
+}
+export function friendlyAuthError(e) {
+  return isAuthExpiredError(e) ? new Error(SESSION_EXPIRED_MSG) : e;
+}
+async function freshAnonUser() {
+  try { await supabase.auth.signOut({ scope: 'local' }); } catch { /* already gone */ }
+  const { data: anon, error } = await supabase.auth.signInAnonymously();
+  if (error || !anon?.user) throw new Error(SESSION_EXPIRED_MSG);
+  return anon.user;
+}
+// Proactive refresh on app load / gate: renew a session that is expired
+// or about to expire; if refresh fails, replace it with a fresh
+// anonymous session so the gate never sends a dead JWT. Returns the
+// current user or null (no session yet — gate will create one).
+export async function refreshSupabaseSession() {
+  if (!supabaseMode) return null;
+  try {
+    const { data, error } = await supabase.auth.getSession();
+    if (error) throw error;
+    const session = data.session;
+    if (!session?.user) return null;
+    const expiresAt = session.expires_at ? session.expires_at * 1000 : 0;
+    if (expiresAt && expiresAt - Date.now() > 5 * 60 * 1000) return session.user;
+    const { data: refreshed, error: rErr } = await supabase.auth.refreshSession();
+    if (!rErr && refreshed?.session?.user) return refreshed.session.user;
+    // Refresh token dead too. Only anonymous sessions are silently
+    // replaced; a legacy password session keeps its identity rules in
+    // supabaseEnter, so leave it for the retry path there.
+    if (session.user.is_anonymous) return await freshAnonUser();
+    return session.user;
+  } catch (e) {
+    if (isAuthExpiredError(e)) {
+      try { return await freshAnonUser(); } catch { return null; }
+    }
+    return null;
+  }
+}
+async function recoverSession() {
+  const { data, error } = await supabase.auth.refreshSession();
+  if (!error && data?.session?.user) return data.session.user;
+  return freshAnonUser();
+}
+// Run fn; on JWT-expired/401 recover the session and retry exactly once.
+export async function withAuthRetry(fn) {
+  try { return await fn(); } catch (e) {
+    if (!isAuthExpiredError(e)) throw e;
+    try { await recoverSession(); } catch { throw new Error(SESSION_EXPIRED_MSG); }
+    try { return await fn(); } catch (e2) { throw friendlyAuthError(e2); }
+  }
+}
+
 async function canonicalProfile(username) {
   const { data, error } = await supabase.from('profiles')
     .select(PROFILE_COLS).ilike('username', username)
@@ -160,12 +223,13 @@ async function canonicalProfile(username) {
   return (data || [])[0] || null;
 }
 export async function supabaseUsernameExists(username) {
-  return Boolean(await canonicalProfile(validateUsername(username)));
+  const u = validateUsername(username);
+  await refreshSupabaseSession();
+  return withAuthRetry(async () => Boolean(await canonicalProfile(u)));
 }
 
 async function ensureAnonUser() {
-  const { data } = await supabase.auth.getSession();
-  const user = data.session?.user;
+  const user = await refreshSupabaseSession();
   if (user) return user;
   const { data: anon, error } = await supabase.auth.signInAnonymously();
   if (error || !anon.user) {
@@ -174,7 +238,7 @@ async function ensureAnonUser() {
   return anon.user;
 }
 
-export async function supabaseEnter({ username, name, university, level, deptId, specialty }) {
+async function supabaseEnterOnce({ username, name, university, level, deptId, specialty }) {
   username = validateUsername(username);
   let user = await ensureAnonUser();
   // A pre-v2.1 password session: same username keeps its profile/role;
@@ -214,6 +278,11 @@ export async function supabaseEnter({ username, name, university, level, deptId,
     throw error;
   }
   return { student: profileToStudent(saved), isNew: !canonical };
+}
+
+export async function supabaseEnter(args) {
+  await refreshSupabaseSession();
+  return withAuthRetry(() => supabaseEnterOnce(args));
 }
 
 export async function supabaseProfile(userId) {

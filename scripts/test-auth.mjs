@@ -7,7 +7,7 @@ globalThis.localStorage = {
   removeItem(k) { this._m.delete(k); },
 };
 const {
-  validateUsername, normalizeUsername, localEnter, localUsernameExists,
+  validateUsername, normalizeUsername, localEnter, localUsernameExists, isAuthExpiredError, friendlyAuthError, SESSION_EXPIRED_MSG,
   migrateLocalIdentity, loadDb,
 } = await import('../src/store.js');
 const { rankStudents } = await import('../src/people-core.js');
@@ -83,5 +83,13 @@ const board = buildLeaderboard({
 ok(board.length === 1 && board[0].shares === 2, 'leaderboard aggregates by username');
 ok(board[0].likesReceived === 0, 'self-like across devices not counted');
 ok(board[0].isMe, 'leaderboard isMe by username');
+
+// JWT-expired recovery classification (v3.0.3): raw error never shown
+ok(isAuthExpiredError(new Error('JWT expired')), 'JWT expired detected');
+ok(isAuthExpiredError({ status: 401, message: 'unauthorized' }), '401 detected');
+ok(isAuthExpiredError({ code: 'PGRST301', message: 'x' }), 'PGRST301 detected');
+ok(!isAuthExpiredError(new Error('هذا الحساب موقوف. اتصل بالإدارة.')), 'suspended not auth-expired');
+ok(friendlyAuthError(new Error('JWT expired')).message === SESSION_EXPIRED_MSG, 'friendly Arabic message');
+ok(SESSION_EXPIRED_MSG === 'انتهت الجلسة، عاود الدخول', 'exact friendly wording');
 
 console.log(`\nALL OK (${n} assertions)`);

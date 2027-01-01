@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { DEPARTMENTS, LEVELS } from './catalog.js';
 import {
   uid, supabaseMode, localEnter, localUsernameExists, supabaseEnter,
-  supabaseUsernameExists, migrateLocalIdentity, storeFileBlob, getFileBlob,
+  supabaseUsernameExists, migrateLocalIdentity, refreshSupabaseSession, friendlyAuthError, storeFileBlob, getFileBlob,
   supabaseUploadFile, supabaseRemoveFile, supabaseFetchShared, supabaseInsertShared, saveDb,
 } from './store.js';
 import { Icon, IconTile } from './icons.jsx';
@@ -22,6 +22,9 @@ export function AuthGate({ db, update, universities, specialtiesOf, theme, setTh
     level: '1L', deptId: 'econ', specialty: 'جذع مشترك',
   });
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+  // Proactively renew/replace an expired anonymous session at the gate
+  // so submitting a username never sends a dead JWT (v3.0.3).
+  useEffect(() => { if (supabaseMode) refreshSupabaseSession(); }, []);
 
   const enter = async () => {
     if (supabaseMode) {
@@ -53,7 +56,7 @@ export function AuthGate({ db, update, universities, specialtiesOf, theme, setTh
       }
       await enter();
     } catch (ex) {
-      setErr(ex.message || 'حدث خطأ. حاول مجدداً.');
+      setErr(friendlyAuthError(ex)?.message || 'حدث خطأ. حاول مجدداً.');
     } finally { setBusy(false); }
   };
 

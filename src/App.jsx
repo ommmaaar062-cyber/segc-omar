@@ -47,6 +47,8 @@ import * as AI from './ai.js';
 import { Icon, IconTile } from './icons.jsx';
 import { useStudyReminder } from './reminder.js';
 import { AuthGate, SharedPage } from './sharing.jsx';
+import { UniversitiesPage } from './universities.jsx';
+import { findUniversity } from './universities.js';
 import { SummariesPage, DhikrPage, loadSummaries } from './features.jsx';
 import {
   CalculatorPage, ProgressPage, FocusPage, ThesisPage, ScanPage,
@@ -226,7 +228,7 @@ export default function App() {
   }, [student?.id, notif.unread]);
 
   const nav = [
-    ['home', 'home', 'blue'], ['departments', 'graduation-cap', 'violet'], ['modules', 'books', 'sky'],
+    ['home', 'home', 'blue'], ['universities', 'landmark', 'blue'], ['departments', 'graduation-cap', 'violet'], ['modules', 'books', 'sky'],
     ['lectures', 'mic', 'rose'], ['tests', 'clipboard-check', 'green'], ['library', 'landmark', 'gold'],
     ['notifications', 'bell-ring', 'gold'], ['planner', 'calendar', 'blue'], ['leaderboard', 'trophy', 'gold'],
     ['daily', 'flame', 'gold'], ['favorites', 'heart', 'rose'],
@@ -390,6 +392,7 @@ export default function App() {
             lang2={lang} setNotice={setNotice} questionsOf={questionsOf}
             onSearch={(q) => { setSearchQuery(q); go('search'); }} />
         )}
+        {page === 'universities' && <UniversitiesPage student={student} update={update} setNotice={setNotice} />}
         {page === 'departments' && <Departments modules={modules} openDept={openDept} specialtiesOf={specialtiesOf} />}
         {page === 'department' && selDept && (
           <DepartmentPage deptId={selDept} modules={modules} specialtiesOf={specialtiesOf}
@@ -500,7 +503,7 @@ export default function App() {
             specialtiesOf={specialtiesOf} questionsOf={questionsOf} setNotice={setNotice} />
         )}
         <footer className="app-footer">
-          <span>SEGC v3.1.0 — المنصة الجامعية الرقمية، تم تطويره من عمر قويدري</span>
+          <span>SEGC v3.2.0 — المنصة الجامعية الرقمية، تم تطويره من عمر قويدري</span>
           <span className="app-footer-links">
             <button type="button" className="btn ghost small" onClick={() => go('about')}>
               <Icon name="info" size={15} /> {t(lang, 'about')}
@@ -2032,7 +2035,7 @@ function Account({ db, update, student, universities, specialtiesOf, setNotice, 
         <input value={form.name} onChange={(e) => set('name', e.target.value)} />
         <label>الجامعة</label>
         <select value={form.university} onChange={(e) => set('university', e.target.value)}>
-          {universities.map((u) => <option key={u}>{u}</option>)}
+          {universities.map((u) => { const f = findUniversity(u); return <option key={u} value={u}>{f ? `${f.wilayaCode} ${f.wilaya} — ${u}` : u}</option>; })}
         </select>
         <label>المستوى</label>
         <select value={form.level} onChange={(e) => set('level', e.target.value)}>

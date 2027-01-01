@@ -9,6 +9,7 @@ export const LANGS = [
 
 const dict = {
   home: { ar: 'الرئيسية', fr: 'Accueil', en: 'Home' },
+  universities: { ar: 'جامعات الجزائر', fr: 'Universités d\'Algérie', en: 'Algerian universities' },
   departments: { ar: 'الأقسام والتخصصات', fr: 'Départements', en: 'Departments' },
   modules: { ar: 'المقاييس', fr: 'Modules', en: 'Modules' },
   lectures: { ar: 'محاضرات ومطبوعات خارجية', fr: 'Cours et polycopiés externes', en: 'External lectures & handouts' },

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DEPARTMENTS, LEVELS } from './catalog.js';
+import { findUniversity } from './universities.js';
 import {
   uid, supabaseMode, localEnter, localUsernameExists, supabaseEnter,
   supabaseUsernameExists, migrateLocalIdentity, refreshSupabaseSession, friendlyAuthError, storeFileBlob, getFileBlob,
@@ -94,7 +95,7 @@ export function AuthGate({ db, update, universities, specialtiesOf, theme, setTh
                 onChange={(e) => set('name', e.target.value)} placeholder="يظهر بجانب منشوراتك" />
               <label>الجامعة</label>
               <select value={form.university} onChange={(e) => set('university', e.target.value)}>
-                {universities.map((u) => <option key={u}>{u}</option>)}
+                {universities.map((u) => { const f = findUniversity(u); return <option key={u} value={u}>{f ? `${f.wilayaCode} ${f.wilaya} — ${u}` : u}</option>; })}
               </select>
               <div className="grid" style={{ gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                 <div>

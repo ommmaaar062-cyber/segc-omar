@@ -4,27 +4,10 @@
 // specialties/modules vary between universities; this is a national library,
 // not one university's official program (عرض التكوين يختلف من جامعة لأخرى).
 import { SPECIALTY_CORE, SPECIALTY_RENAMES } from './catalog-data.js';
+import { universityNames } from './universities.js';
 export { SPECIALTY_RENAMES };
 
-export const UNIVERSITIES = [
-  'البرنامج العام (كل الجامعات)',
-  'جامعة الجزائر 3 — إبراهيم سلطان شيبوط',
-  'جامعة البليدة 2 — لونيسي علي',
-  'جامعة قسنطينة 2 — عبد الحميد مهري',
-  'جامعة وهران 2 — محمد بن أحمد',
-  'جامعة سطيف 1 — فرحات عباس',
-  'جامعة عنابة — باجي مختار',
-  'جامعة تلمسان — أبو بكر بلقايد',
-  'جامعة ورقلة — قاصدي مرباح',
-  'جامعة بجاية — عبد الرحمان ميرة',
-  'جامعة مستغانم — عبد الحميد بن باديس',
-  'جامعة تيزي وزو — مولود معمري',
-  'جامعة المسيلة — محمد بوضياف',
-  'جامعة الأغواط — عمار ثليجي',
-  'جامعة بسكرة — محمد خيضر',
-  'جامعة الشلف — حسيبة بن بوعلي',
-  'جامعة الجلفة — زيان عاشور',
-];
+export const UNIVERSITIES = ['البرنامج العام (كل الجامعات)', ...universityNames()];
 
 export const LEVELS = [
   { id: '1L', name: 'السنة الأولى ليسانس', semesters: ['S1', 'S2'] },

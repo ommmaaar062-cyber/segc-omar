@@ -735,7 +735,7 @@ export function AboutPage({ modules, go, setNotice }) {
           والمحاسبة والمالية في الجزائر: راجع دروسك، تدرّب على الأسئلة، وشارك ملفاتك
           مع زملائك في مكان واحد.
         </p>
-        <p style={{ marginTop: 10 }}><b>SEGC من مجموعة VISION &amp; ELITE DZ</b></p>
+        <p style={{ marginTop: 10 }}><b>SEGC — تم تطويره من عمر قويدري</b></p>
       </section>
 
       <div className="grid" style={{ margin: '16px 0' }}>
@@ -809,7 +809,7 @@ export function AboutPage({ modules, go, setNotice }) {
         </p>
       </div>
       <p className="muted" style={{ textAlign: 'center', marginTop: 16 }}>
-        SEGC v3.0.1 — من مجموعة VISION &amp; ELITE DZ
+        SEGC v3.0.2 — تم تطويره من عمر قويدري
       </p>
     </>
   );

@@ -33,7 +33,7 @@ const dict = {
   admin: { ar: 'الإدارة', fr: 'Administration', en: 'Admin' },
   notifications: { ar: 'الإشعارات', fr: 'Notifications', en: 'Notifications' },
   planner: { ar: 'مخطط المراجعة والامتحانات', fr: 'Planning de révision et examens', en: 'Revision & exam planner' },
-  leaderboard: { ar: 'النقاط وترتيب الطلبة', fr: 'Points et classement', en: 'Points & leaderboard' },
+  leaderboard: { ar: 'العملات ولوحة المتصدرين', fr: 'Pièces et classement', en: 'Coins & leaderboard' },
   favorites: { ar: 'المفضلة', fr: 'Favoris', en: 'Favorites' },
   galleryImages: { ar: 'صور المحاضرة — حتى 10 صور', fr: 'Images du cours — jusqu’à 10', en: 'Lecture images — up to 10' },
   publishPdfImages: { ar: 'انشر PDF أو حتى 10 صور', fr: 'Publier un PDF ou jusqu’à 10 images', en: 'Publish a PDF or up to 10 images' },

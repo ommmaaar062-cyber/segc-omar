@@ -683,3 +683,6 @@ input:focus, select:focus, textarea:focus {
   justify-content: space-between; color: var(--muted); font-size: 13.5px;
 }
 .app-footer-links { display: inline-flex; gap: 8px; flex-wrap: wrap; }
+
+.coin-chip { color: var(--amber, #b45309); font-weight: 800; }
+.coin-chip b { font-size: 15px; }

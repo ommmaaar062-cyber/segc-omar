@@ -7,7 +7,7 @@ import {
 import {
   loadDb, saveDb, uid, supabaseMode, supabase,
   storeFileBlob, getFileBlob, supabaseProfile, profileToStudent, supabaseUploadFile,
-  supabaseFetchShared, supabaseFetchPosts, refreshSupabaseSession,
+  supabaseFetchShared, supabaseFetchPosts, refreshSupabaseSession, supabaseSyncCoins,
 } from './store.js';
 import {
   localShared, buildNotifications, loadNotifState, saveNotifState,
@@ -21,6 +21,9 @@ import {
   dailyQuestionOf, loadDailyQuestion, answerDailyQuestion, quoteOfDay,
   loadHoliday, saveHoliday, daysUntilDate, decodeChallenge, weeklyStats, loadBonus, dayKeyOf,
 } from './bundle-core.js';
+import {
+  loadCoins, coinBalance, migratePointsToCoins, awardCorrectAnswers,
+} from './coins-core.js';
 
 // Plus bundle pages are lazy so entry stays fast.
 const NotificationsPage = lazy(() => import('./plus.jsx').then((m) => ({ default: m.NotificationsPage })));
@@ -148,6 +151,33 @@ export default function App() {
   }, []);
 
   const student = db.session ? db.students.find((s) => s.id === db.session.studentId && s.active !== false) : null;
+  const [coins, setCoins] = useState(0);
+  useEffect(() => {
+    const refresh = () => setCoins(student?.username ? coinBalance(student.username) : 0);
+    refresh();
+    window.addEventListener('segc-coins', refresh);
+    return () => window.removeEventListener('segc-coins', refresh);
+  }, [student?.username]);
+  // One-time points -> coins migration (after cloud data loads, so the
+  // migrated total is complete), then mirror balance to profiles.coins.
+  const coinsMigratedRef = useRef('');
+  useEffect(() => {
+    if (!student?.username || coinsMigratedRef.current === student.username) return;
+    if (supabaseMode && (!sharedData || !postsData)) return;
+    coinsMigratedRef.current = student.username;
+    const pts = computeMyPoints(db, student,
+      supabaseMode ? sharedData : localShared(db), loadSummaries().length,
+      supabaseMode ? postsData : { posts: db.posts || [], comments: db.comments || [] });
+    migratePointsToCoins(student.username, pts.total);
+    setCoins(coinBalance(student.username));
+    supabaseSyncCoins(student.id, coinBalance(student.username)).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [student?.username, sharedData, postsData]);
+  // Mirror every later balance change to the cloud (no-op until coins.sql).
+  useEffect(() => {
+    if (student?.id && coins > 0) supabaseSyncCoins(student.id, coins).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [coins]);
   useEffect(() => { applyAccent(accent); }, [accent]);
   useEffect(() => { if (student?.username) setAccentRaw(loadAccent(student.username)); }, [student?.username]);
   const setAccent = (id) => { setAccentRaw(saveAccent(student?.username, id)); };
@@ -344,6 +374,10 @@ export default function App() {
             ) : <b>SEGC</b>}
           </div>
           <div className="tools">
+            <button className="btn ghost small coin-chip" aria-label={`عملاتي: ${coins}`}
+              title="عملاتي ولوحة المتصدرين" onClick={() => go('leaderboard')}>
+              <Icon name="coins" size={18} /> <b>{coins}</b>
+            </button>
             <button className="btn ghost small" aria-label="البحث الشامل" title="البحث الشامل"
               onClick={() => go('search')}>
               <Icon name="search" size={18} />
@@ -503,7 +537,7 @@ export default function App() {
             specialtiesOf={specialtiesOf} questionsOf={questionsOf} setNotice={setNotice} />
         )}
         <footer className="app-footer">
-          <span>SEGC v3.2.1 — المنصة الجامعية الرقمية، تم تطويره من عمر قويدري</span>
+          <span>SEGC v3.3.0 — المنصة الجامعية الرقمية، تم تطويره من عمر قويدري</span>
           <span className="app-footer-links">
             <button type="button" className="btn ghost small" onClick={() => go('about')}>
               <Icon name="info" size={15} /> {t(lang, 'about')}
@@ -610,6 +644,7 @@ function DailyQuestionCard({ student, modules, questionsOf, setNotice }) {
     if (answeredToday || picked !== null) return;
     const correct = i === question.correctIndex;
     const res = answerDailyQuestion(student?.username, correct, dayKeyOf());
+    if (correct) awardCorrectAnswers(student?.username, [question], { [question.id]: i }, 'سؤال اليوم');
     setPicked(i); setGained(res.gained); setState(res);
   };
   return (
@@ -638,7 +673,7 @@ function DailyQuestionCard({ student, modules, questionsOf, setNotice }) {
           {picked === null
             ? 'أجبت عن سؤال اليوم. عد غداً لسؤال جديد ونقاط جديدة.'
             : picked === question.correctIndex
-              ? `إجابة صحيحة، ربحت +${gained} نقاط.`
+              ? `إجابة صحيحة، ربحت +${gained} نقاط و+1 عملة.`
               : `إجابة خاطئة، ربحت +${gained} نقطة مشاركة.`}
           {' '}الشرح: {question.explanation}
         </p>
@@ -850,11 +885,11 @@ function Home({ lang, db, student, modules, go, openModule, openDept, specialtie
           <Icon name="chevron-left" size={22} />
         </button>
         <button type="button" className="card feature-tile" onClick={() => go('leaderboard')}>
-          <IconTile name="trophy" tone="gold" size={56} />
-          <span><b>النقاط وترتيب الطلبة</b>
+          <IconTile name="coins" tone="gold" size={56} />
+          <span><b>العملات ولوحة المتصدرين</b>
             <small>{myPoints
-              ? `عندك ${myPoints.total} نقطة و${myPoints.badges.filter((b) => b.earned).length} وساماً. شارك واختبر لتتقدم في الترتيب`
-              : 'اجمع النقاط والأوسمة ونافس زملاءك'}</small></span>
+              ? `عندك ${coinBalance(student?.username)} عملة و${myPoints.total} نقطة. كل منشور +10 عملات وكل إجابة صحيحة +1`
+              : 'كل منشور +10 عملات وكل إجابة صحيحة +1 عملة'}</small></span>
           <Icon name="chevron-left" size={22} />
         </button>
       </div>
@@ -1601,6 +1636,9 @@ function Tests({ db, update, student, modules, questionsOf, presetModule, quickT
       })),
     };
     update((d) => { d.attempts.push(attempt); });
+    attempt.coinsGained = awardCorrectAnswers(student.username,
+      session.map((q) => ({ ...q, moduleId: q.moduleId || mod.id })), answers,
+      attempt.moduleName).gained;
     if (supabaseMode && student) {
       supabase.from('attempts').insert({
         student_id: student.id, module_id: attempt.moduleId, module_name: attempt.moduleName,
@@ -1700,7 +1738,7 @@ function Tests({ db, update, student, modules, questionsOf, presetModule, quickT
         <>
           <div className="card stat">
             <b>{result.score20} / 20</b>
-            <p className="muted">أجبت صحيحاً عن {result.correct} من {result.total} سؤالاً في {Math.floor(result.seconds / 60)} دقيقة و{result.seconds % 60} ثانية. حُفظت نتيجتك في حسابك.</p>
+            <p className="muted">أجبت صحيحاً عن {result.correct} من {result.total} سؤالاً في {Math.floor(result.seconds / 60)} دقيقة و{result.seconds % 60} ثانية. حُفظت نتيجتك في حسابك.{result.coinsGained ? ` وحصلت على +${result.coinsGained} عملة.` : ''}</p>
             <div className="row" style={{ justifyContent: 'center' }}>
               <button className="btn" onClick={() => { setSession(null); setResult(null); setSessionMode(''); }}>اختبار جديد</button>
               <button className="btn secondary" onClick={async () => {
@@ -2002,8 +2040,9 @@ function Account({ db, update, student, universities, specialtiesOf, setNotice, 
         </div>
       </div>
       <div className="card" style={{ marginTop: 14 }}>
-        <h3 className="icon-title"><IconTile name="trophy" tone="gold" size={40} /> نقاطي وأوسمتي</h3>
+        <h3 className="icon-title"><IconTile name="coins" tone="gold" size={40} /> عملاتي ونقاطي وأوسمتي</h3>
         <div className="grid">
+          <div className="card stat"><IconTile name="coins" tone="gold" size={40} /><b>{coinBalance(student.username)}</b>عملة</div>
           <div className="card stat"><b>{myPoints.total}</b>نقطة</div>
           <div className="card stat"><b>{myPoints.stats.shares}</b>مشاركة</div>
           <div className="card stat"><b>{myPoints.badges.filter((b) => b.earned).length}/{myPoints.badges.length}</b>وساماً</div>
@@ -2017,7 +2056,7 @@ function Account({ db, update, student, universities, specialtiesOf, setNotice, 
           )}
         </div>
         <button className="btn secondary small" style={{ marginTop: 10 }} onClick={() => go('leaderboard')}>
-          عرض ترتيب الطلبة
+          عرض لوحة المتصدرين
         </button>
       </div>
       <div className="card" style={{ marginTop: 14 }}>

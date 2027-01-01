@@ -8,6 +8,7 @@ import {
 } from './store.js';
 import { Icon, IconTile } from './icons.jsx';
 import { isFavorite, toggleFavorite } from './elegance-core.js';
+import { awardPostCoins } from './coins-core.js';
 import { MAX_IMAGES, MAX_FILE_BYTES, validateImages, compressImage } from './gallery-core.js';
 
 const deptName = (id) => DEPARTMENTS.find((d) => d.id === id)?.name || id || '';
@@ -295,6 +296,7 @@ export function SharedPage({ db, update, student, modules, specialtiesOf, setNot
           item.size = item.images.reduce((s, x) => s + x.size, 0);
         }
         const saved = await supabaseInsertShared(item);
+        item.id = saved.id;
         setCloud((c) => (c ? { ...c, items: [saved, ...c.items] } : c));
         refreshCloud();
       } else {
@@ -316,9 +318,11 @@ export function SharedPage({ db, update, student, modules, specialtiesOf, setNot
       images.forEach((im) => URL.revokeObjectURL(im.preview));
       setImages([]);
       if (fileRef.current) fileRef.current.value = '';
-      setNotice(supabaseMode
+      const coins = awardPostCoins(student.username, 'shared', item.id, item.title);
+      setNotice((supabaseMode
         ? 'نُشرت مشاركتك، وستظهر الآن لبقية الطلبة.'
-        : 'نُشرت مشاركتك على هذا الجهاز. المشاركة بين الأجهزة تتفعّل بعد ربط Supabase.');
+        : 'نُشرت مشاركتك على هذا الجهاز.')
+        + (coins.gained ? ` حصلت على +${coins.gained} عملات.` : ''));
     } catch (e) {
       setNotice(`تعذر النشر: ${e.message || e}`);
     } finally { setBusy(false); }

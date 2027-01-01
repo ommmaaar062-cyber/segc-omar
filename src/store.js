@@ -447,6 +447,30 @@ export async function supabaseReportPost(postId, title, reportedBy) {
   if (error) throw error;
 }
 
+// ---- Coins cloud mirror (v3.3.0, optional supabase/coins.sql) ----
+// Returns {ok:false, missing:true} until the coins column exists; the
+// local ledger remains the source of truth on this device either way.
+export async function supabaseSyncCoins(studentId, balance) {
+  if (!supabaseMode || !studentId) return { ok: false };
+  const { error } = await supabase.from('profiles')
+    .update({ coins: Math.max(0, Math.floor(balance || 0)), coins_updated_at: new Date().toISOString() })
+    .eq('id', studentId);
+  if (error) return { ok: false, missing: /coins/.test(error.message || '') };
+  return { ok: true };
+}
+export async function supabaseFetchCoinBalances() {
+  if (!supabaseMode) return {};
+  const { data, error } = await supabase.from('profiles')
+    .select('username,coins').gt('coins', 0).limit(1000);
+  if (error) return {}; // column not added yet
+  const out = {};
+  (data || []).forEach((r) => {
+    const k = String(r.username || '').toLowerCase();
+    if (k) out[k] = Math.max(out[k] || 0, r.coins || 0);
+  });
+  return out;
+}
+
 // ---- Student search & public profiles (cloud) ----
 // Only public columns are selected — never email. profiles read policy
 // already allows authenticated select, so no SQL change is needed.

@@ -8,6 +8,7 @@ import {
 import { MAX_IMAGES, MAX_FILE_BYTES, validateImages, compressImage } from './gallery-core.js';
 import { POST_CATEGORIES, validatePost, filterPosts, sortPosts } from './posts-core.js';
 import { Icon, IconTile } from './icons.jsx';
+import { awardPostCoins } from './coins-core.js';
 
 const deptName = (id) => DEPARTMENTS.find((d) => d.id === id)?.name || id || '';
 const when = (iso) => { try { return new Date(iso).toLocaleString('ar-DZ'); } catch { return ''; } };
@@ -86,7 +87,8 @@ export function PostsPage({ db, update, student, modules, go, setNotice, postsDa
           const url = await supabaseUploadFile(pdfFile, path);
           base.pdf = { url, path, name: pdfFile.name, size: pdfFile.size, mime: 'application/pdf' };
         }
-        if (editing) await supabaseUpdatePost(base); else await supabaseInsertPost(base);
+        if (editing) await supabaseUpdatePost(base);
+        else { const saved = await supabaseInsertPost(base); if (saved?.id) base.id = saved.id; }
         await refreshPosts?.();
       } else {
         const localImages = [...base.images];
@@ -106,8 +108,10 @@ export function PostsPage({ db, update, student, modules, go, setNotice, postsDa
           else d.posts.unshift(base);
         });
       }
+      const coins = editing ? { gained: 0 } : awardPostCoins(student.username, 'post', base.id, base.title);
       resetForm();
-      setNotice(editing ? 'تم تحديث منشورك.' : 'تم نشر منشورك بنجاح — سيراه كل الطلبة المسجلين ويستطيعون التعليق عليه.');
+      setNotice(editing ? 'تم تحديث منشورك.'
+        : `تم نشر منشورك بنجاح — سيراه كل الطلبة المسجلين${coins.gained ? `، وحصلت على +${coins.gained} عملات` : ''}.`);
     } catch (e) {
       setNotice(`تعذر النشر: ${e.message || 'حاول مجدداً.'}`);
     } finally { setBusy(false); }
@@ -257,7 +261,7 @@ export function PostsPage({ db, update, student, modules, go, setNotice, postsDa
             <Icon name="send" size={16} /> {busy ? 'جارٍ النشر…' : editing ? 'حفظ التعديل' : 'نشر للطلبة'}
           </button>
           {editing && <button className="btn ghost" onClick={resetForm}>إلغاء التعديل</button>}
-          <span className="muted">النشر يمنحك نقاطاً، وكل تعليق تكتبه يمنحك نقاطاً أيضاً.</span>
+          <span className="muted">كل منشور تنشره يمنحك +10 عملات، وكل تعليق تكتبه يمنحك نقاطاً أيضاً.</span>
         </div>
       </div>
 

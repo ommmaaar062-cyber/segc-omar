@@ -2,11 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { DEPARTMENTS, LEVELS } from './catalog.js';
 import { moduleLaws } from './lectures-core.js';
 import { fetchAllLawEdits, applyLawEdits } from './law-edits.js';
-import { uid, supabaseMode } from './store.js';
+import { uid, supabaseMode, supabaseFetchCoinBalances } from './store.js';
+import { loadCoins, buildCoinLeaderboard, COIN_RULES } from './coins-core.js';
 import { Icon, IconTile } from './icons.jsx';
 import {
   buildNotifications, loadPlanner, savePlanner, dateKey, daysUntil, countdownLabel,
-  nearestExam, generatePlanTasks, mergePlanTasks, computeMyPoints, buildLeaderboard,
+  nearestExam, generatePlanTasks, mergePlanTasks, computeMyPoints,
   matchesQuery, POINT_RULES,
 } from './plus-core.js';
 
@@ -299,28 +300,103 @@ export function PlannerPage({ modules, student, setNotice, go, openModule }) {
   );
 }
 
-/* ================= النقاط وترتيب الطلبة ================= */
+/* ================= العملات ولوحة المتصدرين ================= */
 export function LeaderboardPage({ db, student, shared, postsData, summariesCount, go }) {
+  const [period, setPeriod] = useState('all');
+  const [cloudCoins, setCloudCoins] = useState({});
+  const [ledgerTick, setLedgerTick] = useState(0);
+  useEffect(() => {
+    supabaseFetchCoinBalances().then(setCloudCoins).catch(() => {});
+    const refresh = () => setLedgerTick((x) => x + 1);
+    window.addEventListener('segc-coins', refresh);
+    return () => window.removeEventListener('segc-coins', refresh);
+  }, []);
   const mine = useMemo(
     () => computeMyPoints(db, student, shared, summariesCount, postsData),
     [db, student, shared, postsData, summariesCount],
   );
-  const rows = useMemo(() => buildLeaderboard(shared, student), [shared, student]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const ledger = useMemo(() => loadCoins(student?.username), [student?.username, ledgerTick]);
+  const rows = useMemo(() => buildCoinLeaderboard({
+    shared, postsData, student, myLedger: ledger, cloudCoins, period,
+  }), [shared, postsData, student, ledger, cloudCoins, period]);
   const myRow = rows.find((r) => r.isMe);
   const earned = mine.badges.filter((b) => b.earned);
 
   return (
     <>
-      <PageHead icon="trophy" tone="gold" title="النقاط وترتيب الطلبة"
-        desc="اجمع النقاط بمشاركة الملفات والدروس والتعليق والاختبارات، واجمع الأوسمة ونافس زملاءك." />
+      <PageHead icon="coins" tone="gold" title="العملات ولوحة المتصدرين"
+        desc={`كل منشور أو مشاركة تنشرها +${COIN_RULES.post} عملات، وكل إجابة صحيحة في QCM +${COIN_RULES.correct} عملة. اجمع العملات وتصدّر الطلبة.`} />
       <div className="grid" style={{ marginBottom: 14 }}>
+        <div className="card stat"><IconTile name="coins" tone="gold" size={44} /><b>{ledger.balance}</b>عملاتي</div>
+        <div className="card stat"><IconTile name="trophy" tone="violet" size={44} /><b>{myRow ? `#${myRow.rank}` : '—'}</b>ترتيبي {period === 'week' ? 'هذا الأسبوع' : 'العام'}</div>
         <div className="card stat"><IconTile name="star" tone="gold" size={44} /><b>{mine.total}</b>مجموع نقاطي</div>
-        <div className="card stat"><IconTile name="trophy" tone="violet" size={44} /><b>{myRow ? `#${myRow.rank}` : '—'}</b>ترتيبي بين المشاركين</div>
-        <div className="card stat"><IconTile name="share" tone="teal" size={44} /><b>{mine.stats.shares}</b>مشاركة منشورة</div>
         <div className="card stat"><IconTile name="medal" tone="rose" size={44} /><b>{earned.length}/{mine.badges.length}</b>وساماً محققاً</div>
       </div>
 
+      <div className="row" style={{ marginBottom: 12 }}>
+        <button type="button" className={`chip-btn ${period === 'all' ? 'active' : ''}`}
+          onClick={() => setPeriod('all')}>لوحة المتصدرين — الكل</button>
+        <button type="button" className={`chip-btn ${period === 'week' ? 'active' : ''}`}
+          onClick={() => setPeriod('week')}>هذا الأسبوع</button>
+        <button type="button" className="btn small" onClick={() => go('community')}>
+          <Icon name="send" size={15} /> انشر واربح +10
+        </button>
+        <button type="button" className="btn secondary small" onClick={() => go('tests')}>
+          <Icon name="clipboard-check" size={15} /> اختبر واربح عملات
+        </button>
+      </div>
+      <p className="muted">
+        عملات النشر تُحسب من منشورات ومشاركات {supabaseMode ? 'السحابة' : 'هذا الجهاز'} الحقيقية
+        (10 لكل منشور أو مشاركة)، وعملات الإجابات الصحيحة تظهر في رصيد صاحبها وتُزامَن سحابياً.
+        نفس السؤال يمنح عملة مرة واحدة في اليوم، بحد أقصى 20 عملة من مقياس واحد و100 عملة أسئلة في اليوم.
+      </p>
+      <div className="card" style={{ padding: 6, marginBottom: 14 }}>
+        <div className="table-scroll">
+          <table className="leader-table">
+            <thead>
+              <tr><th>الترتيب</th><th>الطالب</th><th>منشورات</th><th>مشاركات</th><th>العملات</th></tr>
+            </thead>
+            <tbody>
+              {rows.slice(0, 30).map((r) => (
+                <tr key={r.username} className={r.isMe ? 'me' : ''}>
+                  <td>{r.rank <= 3
+                    ? <span className={`rank-medal rank-${r.rank}`}><Icon name="trophy" size={15} /> {r.rank}</span>
+                    : r.rank}</td>
+                  <td>
+                    <span className="row" style={{ gap: 8 }}>
+                      <span className="avatar small">{r.avatar}</span>
+                      <span><b>{r.name}</b>{r.isMe ? ' (أنت)' : ''}
+                        <div className="muted" dir="ltr">@{r.username}</div></span>
+                    </span>
+                  </td>
+                  <td>{r.posts}</td>
+                  <td>{r.shares}</td>
+                  <td><b><Icon name="coins" size={15} /> {r.coins}</b></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {rows.length <= 1 && (
+          <p className="muted" style={{ padding: 12 }}>لا متصدرون آخرون بعد. انشر أول منشور واربح +10 عملات وكن في الصدارة.</p>
+        )}
+      </div>
+
       <div className="grid" style={{ marginBottom: 14 }}>
+        <div className="card">
+          <h3 className="icon-title"><IconTile name="coins" tone="gold" size={38} /> سجل عملاتي</h3>
+          {ledger.history.length ? (
+            <table><tbody>
+              {ledger.history.slice(0, 15).map((h) => (
+                <tr key={h.id}>
+                  <td>{h.label}<div className="muted">{new Date(h.at).toLocaleDateString('ar-DZ')}</div></td>
+                  <td><b>+{h.amount}</b> عملة</td>
+                </tr>
+              ))}
+            </tbody></table>
+          ) : <p className="muted">لا عملات بعد. انشر منشوراً (+10) أو أجب صحيحاً في اختبار (+1 لكل إجابة).</p>}
+        </div>
         <div className="card">
           <h3 className="icon-title"><IconTile name="chart" tone="blue" size={38} /> من أين تأتي نقاطي؟</h3>
           <table>
@@ -332,15 +408,9 @@ export function LeaderboardPage({ db, student, shared, postsData, summariesCount
             </tbody>
           </table>
           <p className="muted">
-            كل مشاركة {POINT_RULES.share} نقطة، منشور {POINT_RULES.post} نقاط، تعليق {POINT_RULES.commentMade}، إعجاب على مشاركتك {POINT_RULES.likeReceived}،
-            اختبار {POINT_RULES.test}، واختبار ممتاز (16/20 فأكثر) +{POINT_RULES.testExcellent} إضافية.
+            نقاطك السابقة انتقلت مرة واحدة إلى رصيد عملاتك عند التحديث، ونقاط النشاط ما زالت تُحسب كما هي للأوسمة.
           </p>
-          <div className="row">
-            <button className="btn small" onClick={() => go('shared')}>شارك ملفاً أو درساً</button>
-            <button className="btn secondary small" onClick={() => go('tests')}>اختبر نفسك</button>
-          </div>
         </div>
-
         <div className="card">
           <h3 className="icon-title"><IconTile name="medal" tone="gold" size={38} /> أوسمتي</h3>
           <div className="badge-grid">
@@ -353,38 +423,6 @@ export function LeaderboardPage({ db, student, shared, postsData, summariesCount
             ))}
           </div>
         </div>
-      </div>
-
-      <h2>ترتيب الطلبة المشاركين</h2>
-      <p className="muted">الترتيب يحسب نقاط نشاط المشاركة (نشر وتعليق وإعجابات) من بيانات {supabaseMode ? 'السحابة' : 'هذا الجهاز'}؛ نقاط الاختبارات والملخصات شخصية على جهاز كل طالب.</p>
-      <div className="card" style={{ padding: 6 }}>
-        <div className="table-scroll">
-          <table className="leader-table">
-            <thead>
-              <tr><th>الترتيب</th><th>الطالب</th><th>مشاركات</th><th>تعليقات</th><th>إعجابات</th><th>النقاط</th></tr>
-            </thead>
-            <tbody>
-              {rows.slice(0, 30).map((r) => (
-                <tr key={r.id} className={r.isMe ? 'me' : ''}>
-                  <td>{r.rank <= 3
-                    ? <span className={`rank-medal rank-${r.rank}`}><Icon name="trophy" size={15} /> {r.rank}</span>
-                    : r.rank}</td>
-                  <td>
-                    <b>{r.name}</b>{r.isMe ? ' (أنت)' : ''}
-                    {r.username && <div className="muted" dir="ltr">@{r.username}</div>}
-                  </td>
-                  <td>{r.shares}</td>
-                  <td>{r.commentsMade}</td>
-                  <td>{r.likesReceived}</td>
-                  <td><b>{r.points}</b></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {rows.length <= 1 && (
-          <p className="muted" style={{ padding: 12 }}>لا مشاركون آخرون بعد في الترتيب. انشر أول ملف أو درس وكن في الصدارة.</p>
-        )}
       </div>
     </>
   );

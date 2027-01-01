@@ -11,6 +11,7 @@ import {
   SUGGESTION_KIND, sortSuggestions, dayKeyOf, daysUntilDate,
 } from './bundle-core.js';
 import { Icon, IconTile } from './icons.jsx';
+import { awardCorrectAnswers } from './coins-core.js';
 
 const deptName = (id) => DEPARTMENTS.find((d) => d.id === id)?.name || id || '';
 const fmtClock = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
@@ -40,6 +41,7 @@ function saveAttempt({ db, update, student, mod, questions, answers, seconds, mo
     })),
   };
   update((d) => { d.attempts.push(attempt); });
+  attempt.coinsGained = awardCorrectAnswers(student.username, questions, answers, moduleName || mod?.name || 'اختبار').gained;
   if (supabaseMode && student) {
     supabase.from('attempts').insert({
       student_id: student.id, module_id: attempt.moduleId, module_name: attempt.moduleName,
@@ -809,7 +811,7 @@ export function AboutPage({ modules, go, setNotice }) {
         </p>
       </div>
       <p className="muted" style={{ textAlign: 'center', marginTop: 16 }}>
-        SEGC v3.2.1 — تم تطويره من عمر قويدري
+        SEGC v3.3.0 — تم تطويره من عمر قويدري
       </p>
     </>
   );

@@ -5,6 +5,7 @@ import {
   loadFavorites, toggleFavorite, loadDaily, completeDaily, dailyQuestions,
   dayKey, resultShareText,
 } from './elegance-core.js';
+import { awardCorrectAnswers } from './coins-core.js';
 
 // ---- «المفضلة»: bookmarked modules / lessons / shared items ----
 export function FavoritesPage({ student, modules, openModule, go, setNotice }) {
@@ -105,6 +106,8 @@ export function DailyChallengePage({ db, update, student, modules, questionsOf, 
       })),
     };
     update((d) => { d.attempts.push(attempt); });
+    const coins = awardCorrectAnswers(student.username, session, answers, 'تحدي اليوم');
+    attempt.coinsGained = coins.gained;
     if (supabaseMode && student) {
       supabase.from('attempts').insert({
         student_id: student.id, module_id: 'daily', module_name: 'تحدي اليوم',

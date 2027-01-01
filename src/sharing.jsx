@@ -8,7 +8,8 @@ import {
 } from './store.js';
 import { Icon, IconTile } from './icons.jsx';
 import { isFavorite, toggleFavorite } from './elegance-core.js';
-import { awardPostCoins } from './coins-core.js';
+import { awardPostCoins, awardCommentCoins, awardLikeCoins } from './coins-core.js';
+import { EquippedBadge } from './badge-chip.jsx';
 import { MAX_IMAGES, MAX_FILE_BYTES, validateImages, compressImage } from './gallery-core.js';
 
 const deptName = (id) => DEPARTMENTS.find((d) => d.id === id)?.name || id || '';
@@ -368,26 +369,34 @@ export function SharedPage({ db, update, student, modules, specialtiesOf, setNot
         else d.sharedLikes.push({ id: uid(), itemId: item.id, studentId: student.id });
       });
     }
+    if (!mine) {
+      const c = awardLikeCoins(student.username, 'shared', item.id, { own: item.publisherId === student.id });
+      if (c.gained) setNotice(`إعجابك وصل، وحصلت على +${c.gained} عملات.`);
+    }
   };
 
   const addComment = async (item) => {
     const body = (commentText[item.id] || '').trim();
     if (!body) return;
+    let commentId = uid();
     if (supabaseMode && item.cloud) {
-      await supabase.from('shared_comments').insert({
+      const { data } = await supabase.from('shared_comments').insert({
         item_id: item.id, author_id: student.id,
         author_username: student.username || '', author_name: student.name || student.username, body,
-      });
+      }).select('id').single();
+      if (data?.id) commentId = data.id;
       refreshCloud();
     } else {
       update((d) => {
         d.sharedComments = [...(d.sharedComments || []), {
-          id: uid(), itemId: item.id, author: student.name || student.username,
+          id: commentId, itemId: item.id, author: student.name || student.username,
           authorUsername: student.username || '', authorId: student.id, body,
           createdAt: new Date().toISOString(),
         }];
       });
     }
+    const c = awardCommentCoins(student.username, 'shared', commentId);
+    if (c.gained) setNotice(`نُشر تعليقك، وحصلت على +${c.gained} عملة.`);
     setCommentText({ ...commentText, [item.id]: '' });
   };
 
@@ -558,7 +567,7 @@ export function SharedPage({ db, update, student, modules, specialtiesOf, setNot
             <div className="row">
               <span className="avatar">{(item.publisher || item.publisherUsername || '؟').slice(0, 1)}</span>
               <div>
-                <b>{item.publisher || item.publisherUsername}</b>
+                <b>{item.publisher || item.publisherUsername}</b> <EquippedBadge username={item.publisherUsername} />
                 {item.publisherUsername && <span className="muted" dir="ltr"> @{item.publisherUsername}</span>}
                 <div className="muted">
                   {item.university} • {deptName(item.deptId)} • {item.specialty} • {item.level} {item.semester}
@@ -630,7 +639,7 @@ export function SharedPage({ db, update, student, modules, specialtiesOf, setNot
             <div style={{ marginTop: 10 }}>
               {itemComments.map((c) => (
                 <p key={c.id} className="muted">
-                  <b>{c.author}</b>{c.authorUsername && <span dir="ltr"> @{c.authorUsername}</span>}: {c.body}
+                  <b>{c.author}</b> <EquippedBadge username={c.authorUsername} small />{c.authorUsername && <span dir="ltr"> @{c.authorUsername}</span>}: {c.body}
                 </p>
               ))}
               <div className="row">

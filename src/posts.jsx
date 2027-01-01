@@ -8,7 +8,8 @@ import {
 import { MAX_IMAGES, MAX_FILE_BYTES, validateImages, compressImage } from './gallery-core.js';
 import { POST_CATEGORIES, validatePost, filterPosts, sortPosts } from './posts-core.js';
 import { Icon, IconTile } from './icons.jsx';
-import { awardPostCoins } from './coins-core.js';
+import { awardPostCoins, awardCommentCoins, awardLikeCoins } from './coins-core.js';
+import { EquippedBadge } from './badge-chip.jsx';
 
 const deptName = (id) => DEPARTMENTS.find((d) => d.id === id)?.name || id || '';
 const when = (iso) => { try { return new Date(iso).toLocaleString('ar-DZ'); } catch { return ''; } };
@@ -156,6 +157,10 @@ export function PostsPage({ db, update, student, modules, go, setNotice, postsDa
         const i = d.likes.findIndex((l) => l.postId === p.id && l.studentId === student.id);
         if (i >= 0) d.likes.splice(i, 1); else d.likes.push({ id: uid(), postId: p.id, studentId: student.id });
       });
+      if (!liked) {
+        const c = awardLikeCoins(student.username, 'post', p.id, { own: p.authorId === student.id });
+        if (c.gained) setNotice(`إعجابك وصل، وحصلت على +${c.gained} عملات.`);
+      }
     } catch { refreshPosts?.(); }
   };
 
@@ -163,15 +168,19 @@ export function PostsPage({ db, update, student, modules, go, setNotice, postsDa
     const text = (commentText[p.id] || '').trim();
     if (!text) return;
     try {
+      let commentId = uid();
       if (cloud) {
-        await supabaseInsertComment(p.id, student.id, text);
+        const saved = await supabaseInsertComment(p.id, student.id, text);
+        if (saved?.id) commentId = saved.id;
         await refreshPosts?.();
       } else {
         update((d) => d.comments.push({
-          id: uid(), postId: p.id, author: student.name, authorUsername: student.username,
+          id: commentId, postId: p.id, author: student.name, authorUsername: student.username,
           authorId: student.id, body: text, createdAt: new Date().toISOString(),
         }));
       }
+      const c = awardCommentCoins(student.username, 'post', commentId);
+      if (c.gained) setNotice(`نُشر تعليقك، وحصلت على +${c.gained} عملة.`);
       setCommentText({ ...commentText, [p.id]: '' });
       setOpenComments({ ...openComments, [p.id]: true });
     } catch (e) { setNotice(`تعذر التعليق: ${e.message || ''}`); }
@@ -186,9 +195,14 @@ export function PostsPage({ db, update, student, modules, go, setNotice, postsDa
   };
 
   const toggleCommentLike = (c) => {
-    const next = { ...commentLikes, [c.id]: !commentLikes[c.id] };
+    const adding = !commentLikes[c.id];
+    const next = { ...commentLikes, [c.id]: adding };
     setCommentLikes(next);
     try { localStorage.setItem(COMMENT_LIKES_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+    if (adding) {
+      const r = awardLikeCoins(student.username, 'comment', c.id, { own: c.authorId === student.id });
+      if (r.gained) setNotice(`إعجابك وصل، وحصلت على +${r.gained} عملات.`);
+    }
   };
 
   const report = async (p) => {
@@ -261,7 +275,7 @@ export function PostsPage({ db, update, student, modules, go, setNotice, postsDa
             <Icon name="send" size={16} /> {busy ? 'جارٍ النشر…' : editing ? 'حفظ التعديل' : 'نشر للطلبة'}
           </button>
           {editing && <button className="btn ghost" onClick={resetForm}>إلغاء التعديل</button>}
-          <span className="muted">كل منشور تنشره يمنحك +10 عملات، وكل تعليق تكتبه يمنحك نقاطاً أيضاً.</span>
+          <span className="muted">العملات كلها مع بعض: نشر +10، تعليق +1، إعجاب +2، إجابة صحيحة +5 — واشترِ بها وساماً بجانب حسابك.</span>
         </div>
       </div>
 
@@ -298,7 +312,7 @@ export function PostsPage({ db, update, student, modules, go, setNotice, postsDa
               <div className="row">
                 <span className="avatar">{(p.author || '؟').slice(0, 1)}</span>
                 <div style={{ flex: 1 }}>
-                  <b>{p.author}</b>
+                  <b>{p.author}</b> <EquippedBadge username={p.authorUsername} />
                   {p.authorUsername && <span className="muted" dir="ltr"> @{p.authorUsername}</span>}
                   <div className="muted">{when(p.createdAt)}{p.deptId ? ` • ${deptName(p.deptId)}` : ''}{p.specialty ? ` • ${p.specialty}` : ''}</div>
                 </div>
@@ -360,7 +374,7 @@ export function PostsPage({ db, update, student, modules, go, setNotice, postsDa
                     <div className="comment-row" key={c.id}>
                       <span className="avatar small">{(c.author || '؟').slice(0, 1)}</span>
                       <div style={{ flex: 1 }}>
-                        <b>{c.author}</b>
+                        <b>{c.author}</b> <EquippedBadge username={c.authorUsername} small />
                         {c.authorUsername && <span className="muted" dir="ltr"> @{c.authorUsername}</span>}
                         <span className="muted"> • {when(c.createdAt)}</span>
                         <p className="post-body" style={{ margin: '2px 0' }}>{c.body}</p>

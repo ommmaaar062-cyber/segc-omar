@@ -11,7 +11,8 @@ import {
   SUGGESTION_KIND, sortSuggestions, dayKeyOf, daysUntilDate,
 } from './bundle-core.js';
 import { Icon, IconTile } from './icons.jsx';
-import { awardCorrectAnswers } from './coins-core.js';
+import { awardCorrectAnswers, awardPostCoins, awardLikeCoins } from './coins-core.js';
+import { EquippedBadge } from './badge-chip.jsx';
 
 const deptName = (id) => DEPARTMENTS.find((d) => d.id === id)?.name || id || '';
 const fmtClock = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
@@ -614,10 +615,11 @@ export function SuggestionsPage({ db, update, student, postsData, refreshPosts, 
         level: student.level, semester: '', moduleId: '', moduleName: '',
         createdAt: new Date().toISOString(), images: [], pdf: null,
       };
-      if (cloud) { await supabaseInsertPost(post); await refreshPosts?.(); }
+      if (cloud) { const saved = await supabaseInsertPost(post); if (saved?.id) post.id = saved.id; await refreshPosts?.(); }
       else update((d) => { d.posts.unshift(post); });
+      const c = awardPostCoins(student.username, 'post', post.id, post.title);
       setTitle(''); setBody('');
-      setNotice('نُشر اقتراحك. الطلبة يستطيعون التصويت عليه الآن.');
+      setNotice(`نُشر اقتراحك. الطلبة يستطيعون التصويت عليه الآن${c.gained ? `، وحصلت على +${c.gained} عملات` : ''}.`);
     } catch (e) { setNotice(`تعذر نشر الاقتراح: ${e.message || 'حاول مجدداً.'}`); }
     finally { setBusy(false); }
   };
@@ -692,7 +694,7 @@ export function SuggestionsPage({ db, update, student, postsData, refreshPosts, 
             <h3>{p.title}</h3>
             {p.body && <p className="muted">{p.body}</p>}
             <p className="muted">
-              {p.author} <span dir="ltr">@{p.authorUsername}</span>
+              {p.author} <EquippedBadge username={p.authorUsername} small /> <span dir="ltr">@{p.authorUsername}</span>
               {' '}• {new Date(p.createdAt).toLocaleDateString('ar-DZ')}
               {' '}• {commentsCount(p.id)} تعليق
             </p>
@@ -811,7 +813,7 @@ export function AboutPage({ modules, go, setNotice }) {
         </p>
       </div>
       <p className="muted" style={{ textAlign: 'center', marginTop: 16 }}>
-        SEGC v3.3.0 — تم تطويره من عمر قويدري
+        SEGC v3.4.0 — تم تطويره من عمر قويدري
       </p>
     </>
   );

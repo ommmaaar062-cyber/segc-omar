@@ -447,27 +447,56 @@ export async function supabaseReportPost(postId, title, reportedBy) {
   if (error) throw error;
 }
 
-// ---- Coins cloud mirror (v3.3.0, optional supabase/coins.sql) ----
-// Returns {ok:false, missing:true} until the coins column exists; the
-// local ledger remains the source of truth on this device either way.
-export async function supabaseSyncCoins(studentId, balance) {
+// ---- Coins + badge cloud mirror (v3.4.0, supabase/coins.sql) ----
+// Balance, owned badges and equipped badge mirror to profiles. Until the
+// badge columns exist the sync falls back to coins-only and the local
+// ledger remains the source of truth on this device either way.
+export async function supabaseSyncCoins(studentId, balance, badgeState = null) {
   if (!supabaseMode || !studentId) return { ok: false };
-  const { error } = await supabase.from('profiles')
-    .update({ coins: Math.max(0, Math.floor(balance || 0)), coins_updated_at: new Date().toISOString() })
-    .eq('id', studentId);
+  const base = { coins: Math.max(0, Math.floor(balance || 0)), coins_updated_at: new Date().toISOString() };
+  if (badgeState) {
+    const { error } = await supabase.from('profiles').update({
+      ...base,
+      owned_badges: badgeState.ownedBadges || [],
+      equipped_badge: badgeState.equippedBadge || null,
+    }).eq('id', studentId);
+    if (!error) return { ok: true, badges: true };
+    if (!/owned_badges|equipped_badge/.test(error.message || '')) {
+      return { ok: false, missing: /coins/.test(error.message || '') };
+    }
+    // Badge columns not added yet: fall through to coins-only sync.
+  }
+  const { error } = await supabase.from('profiles').update(base).eq('id', studentId);
   if (error) return { ok: false, missing: /coins/.test(error.message || '') };
-  return { ok: true };
+  return { ok: true, badges: false };
 }
-export async function supabaseFetchCoinBalances() {
+export async function supabaseFetchCoinProfiles() {
   if (!supabaseMode) return {};
-  const { data, error } = await supabase.from('profiles')
-    .select('username,coins').gt('coins', 0).limit(1000);
-  if (error) return {}; // column not added yet
+  let { data, error } = await supabase.from('profiles')
+    .select('username,name,coins,owned_badges,equipped_badge').limit(1000);
+  if (error) {
+    ({ data, error } = await supabase.from('profiles')
+      .select('username,name,coins').limit(1000));
+    if (error) return {}; // coins column not added yet
+  }
   const out = {};
   (data || []).forEach((r) => {
     const k = String(r.username || '').toLowerCase();
-    if (k) out[k] = Math.max(out[k] || 0, r.coins || 0);
+    if (!k) return;
+    const prev = out[k];
+    if (!prev || (r.coins || 0) > (prev.coins || 0)) {
+      out[k] = {
+        username: r.username, name: r.name || r.username, coins: r.coins || 0,
+        ownedBadges: r.owned_badges || [], equippedBadge: r.equipped_badge || null,
+      };
+    }
   });
+  return out;
+}
+export async function supabaseFetchCoinBalances() {
+  const profiles = await supabaseFetchCoinProfiles();
+  const out = {};
+  Object.entries(profiles).forEach(([k, v]) => { if (v.coins > 0) out[k] = v.coins; });
   return out;
 }
 

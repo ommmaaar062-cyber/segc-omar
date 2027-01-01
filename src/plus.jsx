@@ -2,8 +2,9 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { DEPARTMENTS, LEVELS } from './catalog.js';
 import { moduleLaws } from './lectures-core.js';
 import { fetchAllLawEdits, applyLawEdits } from './law-edits.js';
-import { uid, supabaseMode, supabaseFetchCoinBalances } from './store.js';
-import { loadCoins, buildCoinLeaderboard, COIN_RULES } from './coins-core.js';
+import { uid, supabaseMode, supabaseFetchCoinProfiles, supabaseSyncCoins } from './store.js';
+import { loadCoins, buildCoinLeaderboard, COIN_RULES, BADGE_SHOP, buyBadge, equipBadge } from './coins-core.js';
+import { EquippedBadge } from './badge-chip.jsx';
 import { Icon, IconTile } from './icons.jsx';
 import {
   buildNotifications, loadPlanner, savePlanner, dateKey, daysUntil, countdownLabel,
@@ -301,12 +302,12 @@ export function PlannerPage({ modules, student, setNotice, go, openModule }) {
 }
 
 /* ================= العملات ولوحة المتصدرين ================= */
-export function LeaderboardPage({ db, student, shared, postsData, summariesCount, go }) {
+export function LeaderboardPage({ db, student, shared, postsData, summariesCount, go, setNotice }) {
   const [period, setPeriod] = useState('all');
-  const [cloudCoins, setCloudCoins] = useState({});
+  const [cloudProfiles, setCloudProfiles] = useState({});
   const [ledgerTick, setLedgerTick] = useState(0);
   useEffect(() => {
-    supabaseFetchCoinBalances().then(setCloudCoins).catch(() => {});
+    supabaseFetchCoinProfiles().then(setCloudProfiles).catch(() => {});
     const refresh = () => setLedgerTick((x) => x + 1);
     window.addEventListener('segc-coins', refresh);
     return () => window.removeEventListener('segc-coins', refresh);
@@ -318,15 +319,44 @@ export function LeaderboardPage({ db, student, shared, postsData, summariesCount
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const ledger = useMemo(() => loadCoins(student?.username), [student?.username, ledgerTick]);
   const rows = useMemo(() => buildCoinLeaderboard({
-    shared, postsData, student, myLedger: ledger, cloudCoins, period,
-  }), [shared, postsData, student, ledger, cloudCoins, period]);
+    shared, postsData, student, myLedger: ledger, cloudProfiles, period,
+  }), [shared, postsData, student, ledger, cloudProfiles, period]);
+  const syncBadgeState = (next) => {
+    if (student?.id) {
+      supabaseSyncCoins(student.id, next.balance, {
+        ownedBadges: next.ownedBadges || [], equippedBadge: next.equippedBadge || null,
+      }).catch(() => {});
+    }
+    supabaseFetchCoinProfiles().then(setCloudProfiles).catch(() => {});
+  };
+  const purchase = (badge) => {
+    if ((ledger.ownedBadges || []).includes(badge.id)) {
+      const r = equipBadge(student.username, badge.id);
+      if (r.ok) { syncBadgeState(r.ledger); setNotice?.(`أصبح ${badge.label} ظاهراً بجانب حسابك.`); }
+      return;
+    }
+    if (!window.confirm(`شراء ${badge.label} بـ ${badge.price} عملة؟ سيظهر بجانب حسابك في المنشورات والتعليقات ولوحة المتصدرين.`)) return;
+    const r = buyBadge(student.username, badge.id);
+    if (r.ok) {
+      syncBadgeState(r.ledger);
+      setNotice?.(`مبروك! اشتريت ${badge.label} وهو ظاهر الآن بجانب حسابك. رصيدك: ${r.ledger.balance} عملة.`);
+    } else if (r.reason === 'insufficient') {
+      setNotice?.(`عملاتك لا تكفي بعد: تحتاج ${r.missing} عملة إضافية لشراء ${badge.label}.`);
+    }
+  };
   const myRow = rows.find((r) => r.isMe);
   const earned = mine.badges.filter((b) => b.earned);
 
   return (
     <>
       <PageHead icon="coins" tone="gold" title="العملات ولوحة المتصدرين"
-        desc={`كل منشور أو مشاركة تنشرها +${COIN_RULES.post} عملات، وكل إجابة صحيحة في QCM +${COIN_RULES.correct} عملة. اجمع العملات وتصدّر الطلبة.`} />
+        desc={`عملاتك كلها مع بعض في رصيد واحد: نشر +${COIN_RULES.post}، تعليق +${COIN_RULES.comment}، إعجاب +${COIN_RULES.like}، إجابة صحيحة +${COIN_RULES.correct}. اجمعها واشترِ وساماً يظهر بجانب حسابك.`} />
+      <div className="grid" style={{ marginBottom: 14 }}>
+        <div className="card stat"><IconTile name="send" tone="teal" size={40} /><b>+{COIN_RULES.post}</b>نشر منشور أو مشاركة</div>
+        <div className="card stat"><IconTile name="message-circle" tone="violet" size={40} /><b>+{COIN_RULES.comment}</b>كل تعليق</div>
+        <div className="card stat"><IconTile name="heart" tone="rose" size={40} /><b>+{COIN_RULES.like}</b>كل إعجاب</div>
+        <div className="card stat"><IconTile name="check-circle" tone="green" size={40} /><b>+{COIN_RULES.correct}</b>إجابة صحيحة</div>
+      </div>
       <div className="grid" style={{ marginBottom: 14 }}>
         <div className="card stat"><IconTile name="coins" tone="gold" size={44} /><b>{ledger.balance}</b>عملاتي</div>
         <div className="card stat"><IconTile name="trophy" tone="violet" size={44} /><b>{myRow ? `#${myRow.rank}` : '—'}</b>ترتيبي {period === 'week' ? 'هذا الأسبوع' : 'العام'}</div>
@@ -347,9 +377,9 @@ export function LeaderboardPage({ db, student, shared, postsData, summariesCount
         </button>
       </div>
       <p className="muted">
-        عملات النشر تُحسب من منشورات ومشاركات {supabaseMode ? 'السحابة' : 'هذا الجهاز'} الحقيقية
-        (10 لكل منشور أو مشاركة)، وعملات الإجابات الصحيحة تظهر في رصيد صاحبها وتُزامَن سحابياً.
-        نفس السؤال يمنح عملة مرة واحدة في اليوم، بحد أقصى 20 عملة من مقياس واحد و100 عملة أسئلة في اليوم.
+        كل العملات تتجمع في رصيد واحد يظهر في الأعلى وحسابي وهنا، وتُزامَن سحابياً مع وسامك.
+        منع التكرار: نفس السؤال يمنح مرة واحدة في اليوم (حد 20 إجابة صحيحة من مقياس و100 في اليوم)،
+        التعليقات المدفوعة حدها 20 في اليوم، والإعجاب يدفع مرة واحدة لكل منشور وحد 20 إعجاباً مدفوعاً في اليوم، ولا عملات على إعجابك بمحتواك.
       </p>
       <div className="card" style={{ padding: 6, marginBottom: 14 }}>
         <div className="table-scroll">
@@ -366,7 +396,7 @@ export function LeaderboardPage({ db, student, shared, postsData, summariesCount
                   <td>
                     <span className="row" style={{ gap: 8 }}>
                       <span className="avatar small">{r.avatar}</span>
-                      <span><b>{r.name}</b>{r.isMe ? ' (أنت)' : ''}
+                      <span><b>{r.name}</b>{r.isMe ? ' (أنت)' : ''} <EquippedBadge username={r.username} badgeId={r.badge?.id} small />
                         <div className="muted" dir="ltr">@{r.username}</div></span>
                     </span>
                   </td>
@@ -383,6 +413,47 @@ export function LeaderboardPage({ db, student, shared, postsData, summariesCount
         )}
       </div>
 
+      <div className="card" style={{ marginBottom: 14 }}>
+        <h3 className="icon-title"><IconTile name="medal" tone="gold" size={38} /> متجر الأوسمة — اشترِ وسامك بالعملات</h3>
+        <p className="muted">
+          رصيدك الآن <b>{ledger.balance} عملة</b>. عندما تصل عملاتك إلى ثمن الوسام اشترِه،
+          وسيظهر بجانب اسمك وصورتك في المنشورات والتعليقات ولوحة المتصدرين وحسابك.
+          يمكنك تجهيز أي وسام تملكه في أي وقت.
+        </p>
+        <div className="badge-shop-grid">
+          {BADGE_SHOP.map((b) => {
+            const owned = (ledger.ownedBadges || []).includes(b.id);
+            const equipped = ledger.equippedBadge === b.id;
+            const afford = ledger.balance >= b.price;
+            const pct = Math.min(100, Math.round((ledger.balance / b.price) * 100));
+            return (
+              <div key={b.id} className={`badge-shop-item badge-${b.id} ${equipped ? 'equipped' : ''} ${owned ? 'owned' : ''}`}>
+                <IconTile name={b.icon} tone={b.tone} size={52} />
+                <b>{b.label}</b>
+                <small>{b.desc}</small>
+                <span className="badge-price"><Icon name="coins" size={15} /> {b.price} عملة</span>
+                {!owned && (
+                  <>
+                    <div className="progress"><div style={{ width: `${pct}%` }} /></div>
+                    <small>{afford ? 'عملاتك تكفي — اشترِه الآن' : `بقي لك ${b.price - ledger.balance} عملة`}</small>
+                  </>
+                )}
+                <button type="button" className={`btn small ${equipped ? 'secondary' : ''}`}
+                  disabled={equipped || (!owned && !afford)} onClick={() => purchase(b)}>
+                  {equipped ? 'ظاهر بجانب حسابك' : owned ? 'إظهاره بجانب حسابي' : afford ? `شراء بـ ${b.price}` : 'عملات غير كافية'}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+        {ledger.equippedBadge && (
+          <button type="button" className="btn ghost small" style={{ marginTop: 10 }}
+            onClick={() => { const r = equipBadge(student.username, null); if (r.ok) { syncBadgeState(r.ledger); setNotice?.('أخفيت الوسام من بجانب حسابك.'); } }}>
+            إخفاء الوسام الحالي
+          </button>
+        )}
+      </div>
+
       <div className="grid" style={{ marginBottom: 14 }}>
         <div className="card">
           <h3 className="icon-title"><IconTile name="coins" tone="gold" size={38} /> سجل عملاتي</h3>
@@ -391,11 +462,11 @@ export function LeaderboardPage({ db, student, shared, postsData, summariesCount
               {ledger.history.slice(0, 15).map((h) => (
                 <tr key={h.id}>
                   <td>{h.label}<div className="muted">{new Date(h.at).toLocaleDateString('ar-DZ')}</div></td>
-                  <td><b>+{h.amount}</b> عملة</td>
+                  <td><b>{h.amount > 0 ? `+${h.amount}` : h.amount}</b> عملة</td>
                 </tr>
               ))}
             </tbody></table>
-          ) : <p className="muted">لا عملات بعد. انشر منشوراً (+10) أو أجب صحيحاً في اختبار (+1 لكل إجابة).</p>}
+          ) : <p className="muted">لا عملات بعد. انشر (+10)، علّق (+1)، أعجب (+2)، أو أجب صحيحاً (+5 لكل إجابة).</p>}
         </div>
         <div className="card">
           <h3 className="icon-title"><IconTile name="chart" tone="blue" size={38} /> من أين تأتي نقاطي؟</h3>

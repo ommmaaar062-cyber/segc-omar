@@ -686,3 +686,21 @@ input:focus, select:focus, textarea:focus {
 
 .coin-chip { color: var(--amber, #b45309); font-weight: 800; }
 .coin-chip b { font-size: 15px; }
+
+/* v3.4.0 equipped badge + badge shop */
+.equipped-badge { display: inline-flex; align-items: center; gap: 4px; vertical-align: middle;
+  border-radius: 999px; padding: 2px 9px; font-size: 12px; font-weight: 800; margin: 0 2px;
+  border: 1px solid transparent; white-space: nowrap; }
+.equipped-badge.small { font-size: 11px; padding: 1px 7px; }
+.equipped-badge.badge-bronze { background: #f7e3d3; color: #8a4b1f; border-color: #e0aa7e; }
+.equipped-badge.badge-silver { background: #e8eef5; color: #475569; border-color: #b6c4d6; }
+.equipped-badge.badge-gold { background: #fdf3d7; color: #92600a; border-color: #e8c766; }
+.equipped-badge.badge-diamond { background: #efe7fd; color: #6d28d9; border-color: #c4b5fd; }
+.equipped-badge.badge-legend { background: #ffe4e6; color: #be123c; border-color: #fda4af; }
+.badge-shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; margin-top: 12px; }
+.badge-shop-item { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center;
+  border: 1px solid var(--border, #dbe2ef); border-radius: 16px; padding: 16px 12px; }
+.badge-shop-item.equipped { border-color: var(--amber, #d97706); box-shadow: 0 0 0 2px color-mix(in srgb, var(--amber, #d97706) 35%, transparent); }
+.badge-shop-item .progress { width: 100%; }
+.badge-shop-item small { color: var(--muted); line-height: 1.6; }
+.badge-price { display: inline-flex; align-items: center; gap: 5px; font-weight: 800; color: var(--amber, #b45309); }

@@ -7,7 +7,7 @@ import {
 import {
   loadDb, saveDb, uid, supabaseMode, supabase,
   storeFileBlob, getFileBlob, supabaseProfile, profileToStudent, supabaseUploadFile,
-  supabaseFetchShared, supabaseFetchPosts, refreshSupabaseSession, supabaseSyncCoins,
+  supabaseFetchShared, supabaseFetchPosts, refreshSupabaseSession, supabaseSyncCoins, supabaseFetchCoinProfiles,
 } from './store.js';
 import {
   localShared, buildNotifications, loadNotifState, saveNotifState,
@@ -22,8 +22,9 @@ import {
   loadHoliday, saveHoliday, daysUntilDate, decodeChallenge, weeklyStats, loadBonus, dayKeyOf,
 } from './bundle-core.js';
 import {
-  loadCoins, coinBalance, migratePointsToCoins, awardCorrectAnswers,
+  loadCoins, coinBalance, migratePointsToCoins, awardCorrectAnswers, mergeCloudCoinState,
 } from './coins-core.js';
+import { EquippedBadge } from './badge-chip.jsx';
 
 // Plus bundle pages are lazy so entry stays fast.
 const NotificationsPage = lazy(() => import('./plus.jsx').then((m) => ({ default: m.NotificationsPage })));
@@ -169,13 +170,28 @@ export default function App() {
       supabaseMode ? sharedData : localShared(db), loadSummaries().length,
       supabaseMode ? postsData : { posts: db.posts || [], comments: db.comments || [] });
     migratePointsToCoins(student.username, pts.total);
-    setCoins(coinBalance(student.username));
-    supabaseSyncCoins(student.id, coinBalance(student.username)).catch(() => {});
+    // Adopt cloud badge state (bought on another device) before mirroring.
+    supabaseFetchCoinProfiles()
+      .then((map) => mergeCloudCoinState(student.username, map[String(student.username).toLowerCase()]))
+      .catch(() => {})
+      .finally(() => {
+        const ledger = loadCoins(student.username);
+        setCoins(ledger.balance || 0);
+        supabaseSyncCoins(student.id, ledger.balance, {
+          ownedBadges: ledger.ownedBadges || [], equippedBadge: ledger.equippedBadge || null,
+        }).catch(() => {});
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [student?.username, sharedData, postsData]);
-  // Mirror every later balance change to the cloud (no-op until coins.sql).
+  // Mirror every later balance/badge change to the cloud (local fallback
+  // until supabase/coins.sql badge columns exist). Runs even at balance 0
+  // so a badge purchase that spends the last coins still syncs.
   useEffect(() => {
-    if (student?.id && coins > 0) supabaseSyncCoins(student.id, coins).catch(() => {});
+    if (!student?.id || !student?.username) return;
+    const ledger = loadCoins(student.username);
+    supabaseSyncCoins(student.id, ledger.balance, {
+      ownedBadges: ledger.ownedBadges || [], equippedBadge: ledger.equippedBadge || null,
+    }).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coins]);
   useEffect(() => { applyAccent(accent); }, [accent]);
@@ -369,7 +385,7 @@ export default function App() {
             {student ? (
               <>
                 <span className="avatar">{(student.name || '؟').slice(0, 1)}</span>
-                <div><b>{student.name}</b><div className="muted"><span dir="ltr">@{student.username}</span> • {levelName(student.level)} • {student.specialty}</div></div>
+                <div><b>{student.name}</b> <EquippedBadge username={student.username} small /><div className="muted"><span dir="ltr">@{student.username}</span> • {levelName(student.level)} • {student.specialty}</div></div>
               </>
             ) : <b>SEGC</b>}
           </div>
@@ -462,7 +478,7 @@ export default function App() {
             <PlannerPage modules={modules} student={student} setNotice={setNotice} go={go} openModule={openModule} />
           )}
           {page === 'leaderboard' && (
-            <LeaderboardPage db={db} student={student} shared={shared} postsData={posts} summariesCount={summariesCount} go={go} />
+            <LeaderboardPage db={db} student={student} shared={shared} postsData={posts} summariesCount={summariesCount} go={go} setNotice={setNotice} />
           )}
           {page === 'favorites' && (
             <FavoritesPage student={student} modules={modules} openModule={openModule} go={go} setNotice={setNotice} />
@@ -537,7 +553,7 @@ export default function App() {
             specialtiesOf={specialtiesOf} questionsOf={questionsOf} setNotice={setNotice} />
         )}
         <footer className="app-footer">
-          <span>SEGC v3.3.0 — المنصة الجامعية الرقمية، تم تطويره من عمر قويدري</span>
+          <span>SEGC v3.4.0 — المنصة الجامعية الرقمية، تم تطويره من عمر قويدري</span>
           <span className="app-footer-links">
             <button type="button" className="btn ghost small" onClick={() => go('about')}>
               <Icon name="info" size={15} /> {t(lang, 'about')}
@@ -673,7 +689,7 @@ function DailyQuestionCard({ student, modules, questionsOf, setNotice }) {
           {picked === null
             ? 'أجبت عن سؤال اليوم. عد غداً لسؤال جديد ونقاط جديدة.'
             : picked === question.correctIndex
-              ? `إجابة صحيحة، ربحت +${gained} نقاط و+1 عملة.`
+              ? `إجابة صحيحة، ربحت +${gained} نقاط و+5 عملات.`
               : `إجابة خاطئة، ربحت +${gained} نقطة مشاركة.`}
           {' '}الشرح: {question.explanation}
         </p>
@@ -888,8 +904,8 @@ function Home({ lang, db, student, modules, go, openModule, openDept, specialtie
           <IconTile name="coins" tone="gold" size={56} />
           <span><b>العملات ولوحة المتصدرين</b>
             <small>{myPoints
-              ? `عندك ${coinBalance(student?.username)} عملة و${myPoints.total} نقطة. كل منشور +10 عملات وكل إجابة صحيحة +1`
-              : 'كل منشور +10 عملات وكل إجابة صحيحة +1 عملة'}</small></span>
+              ? `عندك ${coinBalance(student?.username)} عملة. نشر +10، تعليق +1، إعجاب +2، إجابة صحيحة +5 — واشترِ وساماً`
+              : 'نشر +10، تعليق +1، إعجاب +2، إجابة صحيحة +5 — واشترِ وساماً بجانب حسابك'}</small></span>
           <Icon name="chevron-left" size={22} />
         </button>
       </div>
@@ -2028,7 +2044,7 @@ function Account({ db, update, student, universities, specialtiesOf, setNotice, 
       <div className="card">
         <div className="row">
           <span className="avatar" style={{ width: 64, height: 64, fontSize: 26 }}>{(student.name || student.username || '؟').slice(0, 1)}</span>
-          <div><h3 style={{ margin: 0 }}>{student.name}</h3>
+          <div><h3 style={{ margin: 0 }}>{student.name} <EquippedBadge username={student.username} /></h3>
             <p className="muted"><span dir="ltr">@{student.username}</span><br />
               {student.university} • {levelName(student.level)} • {deptName(student.deptId)} • {student.specialty}</p></div>
         </div>
@@ -2055,8 +2071,9 @@ function Account({ db, update, student, universities, specialtiesOf, setNotice, 
             <span className="muted">انشر أول ملف أو درس لتحصل على وسام «أول مشاركة».</span>
           )}
         </div>
+        <p className="muted">العملات كلها مع بعض: نشر +10، تعليق +1، إعجاب +2، إجابة صحيحة +5. عندما تصل عملاتك إلى ثمن وسام، اشترِه ليظهر بجانب حسابك.</p>
         <button className="btn secondary small" style={{ marginTop: 10 }} onClick={() => go('leaderboard')}>
-          عرض لوحة المتصدرين
+          لوحة المتصدرين ومتجر الأوسمة
         </button>
       </div>
       <div className="card" style={{ marginTop: 14 }}>

@@ -770,6 +770,16 @@ export function AboutPage({ modules, go, setNotice }) {
         ))}
       </div>
 
+      <h2>تابعنا على فيسبوك</h2>
+      <div className="card">
+        <p className="muted">تابع صفحة SEGC الرسمية على فيسبوك ليصلك جديد التطبيق والمنشورات الموجهة للطلبة.</p>
+        <div className="row">
+          <a className="btn" href="https://www.facebook.com/profile.php?id=61582188165362" target="_blank" rel="noreferrer">
+            <Icon name="facebook" size={17} /> تابعنا على فيسبوك
+          </a>
+        </div>
+      </div>
+
       <h2>شارك التطبيق مع زملائك</h2>
       <div className="card">
         <p className="muted">رابط التطبيق: <b dir="ltr">{APP_LINK}</b></p>
@@ -799,7 +809,7 @@ export function AboutPage({ modules, go, setNotice }) {
         </p>
       </div>
       <p className="muted" style={{ textAlign: 'center', marginTop: 16 }}>
-        SEGC v3.0.0 — من مجموعة VISION &amp; ELITE DZ
+        SEGC v3.0.1 — من مجموعة VISION &amp; ELITE DZ
       </p>
     </>
   );

@@ -501,7 +501,7 @@ export default function App() {
             specialtiesOf={specialtiesOf} questionsOf={questionsOf} setNotice={setNotice} />
         )}
         <footer className="app-footer">
-          <span>SEGC v3.0.0 — المنصة الجامعية الرقمية، من مجموعة VISION &amp; ELITE DZ</span>
+          <span>SEGC v3.0.1 — المنصة الجامعية الرقمية، من مجموعة VISION &amp; ELITE DZ</span>
           <span className="app-footer-links">
             <button type="button" className="btn ghost small" onClick={() => go('about')}>
               <Icon name="info" size={15} /> {t(lang, 'about')}
@@ -512,6 +512,9 @@ export default function App() {
             <button type="button" className="btn ghost small" onClick={() => go('suggestions')}>
               <Icon name="lightbulb" size={15} /> صندوق الاقتراحات
             </button>
+            <a className="btn ghost small" href="https://www.facebook.com/profile.php?id=61582188165362" target="_blank" rel="noreferrer">
+              <Icon name="facebook" size={15} /> تابعنا على فيسبوك
+            </a>
           </span>
         </footer>
       </main>
@@ -820,6 +823,12 @@ function Home({ lang, db, student, modules, go, openModule, openDept, specialtie
           <span><b>من نحن</b><small>قصة SEGC ومميزاتها، ومشاركة التطبيق مع زملائك الطلبة</small></span>
           <Icon name="chevron-left" size={22} />
         </button>
+        <a className="card feature-tile" href="https://www.facebook.com/profile.php?id=61582188165362" target="_blank" rel="noreferrer"
+          style={{ textDecoration: 'none', color: 'inherit' }} aria-label="تابعنا على فيسبوك">
+          <IconTile name="facebook" tone="blue" size={56} />
+          <span><b>تابعنا على فيسبوك</b><small>صفحة SEGC الرسمية: جديد التطبيق والمنشورات للطلبة</small></span>
+          <Icon name="arrow-up-right" size={22} />
+        </a>
       </div>
       <div className="grid" style={{ marginBottom: 16 }}>
         <button type="button" className="card feature-tile" onClick={() => go('planner')}>

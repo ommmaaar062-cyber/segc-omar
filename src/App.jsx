@@ -442,7 +442,7 @@ export default function App() {
             lang2={lang} setNotice={setNotice} questionsOf={questionsOf}
             onSearch={(q) => { setSearchQuery(q); go('search'); }} />
         )}
-        {page === 'universities' && <UniversitiesPage student={student} update={update} setNotice={setNotice} />}
+        {page === 'universities' && <UniversitiesPage student={student} update={update} setNotice={setNotice} modules={modules} openModule={openModule} />}
         {page === 'departments' && <Departments modules={modules} openDept={openDept} specialtiesOf={specialtiesOf} />}
         {page === 'department' && selDept && (
           <DepartmentPage deptId={selDept} modules={modules} specialtiesOf={specialtiesOf}
@@ -553,7 +553,7 @@ export default function App() {
             specialtiesOf={specialtiesOf} questionsOf={questionsOf} setNotice={setNotice} />
         )}
         <footer className="app-footer">
-          <span>SEGC v3.4.0 — المنصة الجامعية الرقمية، تم تطويره من عمر قويدري</span>
+          <span>SEGC v3.5.0 — المنصة الجامعية الرقمية، تم تطويره من عمر قويدري</span>
           <span className="app-footer-links">
             <button type="button" className="btn ghost small" onClick={() => go('about')}>
               <Icon name="info" size={15} /> {t(lang, 'about')}

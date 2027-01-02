@@ -1,4 +1,4 @@
-import { WILAYAS, UNIVERSITIES_DZ, FACULTY_LABEL } from '../src/universities.js';
+import { WILAYAS, UNIVERSITIES_DZ, UFC_CENTERS, FACULTY_LABEL } from '../src/universities.js';
 import { UNIVERSITIES } from '../src/catalog.js';
 const assert=(c,m)=>{if(!c)throw new Error(m)};
 assert(WILAYAS.length===58,'58 wilayas');
@@ -13,5 +13,8 @@ for(const u of UNIVERSITIES_DZ){
   assert(FACULTY_LABEL[u.faculty],'faculty status '+u.name);
 }
 assert(UNIVERSITIES.length===64,'selector: general + 63');
+assert(UFC_CENTERS.length===58,'UFC all 58 wilayas');
+assert(new Set(UFC_CENTERS.map(u=>u.wilayaCode)).size===58,'UFC wilaya coverage');
+assert(UFC_CENTERS.every(u=>u.ufc&&u.name.includes('التكوين المتواصل')&&/^https:\/\//.test(u.url)),'UFC entries');
 console.log('universities OK: 58 wilayas, 63 institutions (58 جامعة + 5 مراكز), 48 ولاية فيها مقر, faculty verified/present:',
   UNIVERSITIES_DZ.filter(u=>['verified','present'].includes(u.faculty)).length);

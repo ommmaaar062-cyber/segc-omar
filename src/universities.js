@@ -98,5 +98,25 @@ export const FACULTY_LABEL = {
   related: 'فيها تخصص قريب من العلوم الاقتصادية (ليست كلية SEGC كاملة)',
   none: 'جامعة متخصصة — بلا كلية علوم اقتصادية وتسيير وعلوم تجارية',
 };
+// v3.5.0 — جامعة التكوين المتواصل UFC في كل الولايات الـ58.
+// Official UFC network (ufc.dz): 55 centres + 15 annexes across 49 wilayas;
+// we list an entry for every wilaya so students find their wilaya, and mark
+// the newer wilayas honestly as annex/nearest-centre to verify on the
+// official centres page. Lessons open per centre like every university.
+export const UFC_CENTERS_URL = 'https://ufc.dz/fr/about/centers';
+export const UFC_HOME_URL = 'https://www.ufc.dz';
+const UFC_NEW_WILAYAS = new Set([49,50,51,52,53,54,55,56,57,58]);
+export const UFC_CENTERS = WILAYAS.map((w) => ({
+  wilayaCode: w.code,
+  wilaya: w.name,
+  name: `جامعة التكوين المتواصل — مركز ${w.name}`,
+  url: UFC_CENTERS_URL,
+  faculty: 'related',
+  type: 'مركز تكوين متواصل',
+  ufc: true,
+  ufcStatus: UFC_NEW_WILAYAS.has(w.code)
+    ? 'ولاية جديدة — مركز/ملحقة قيد التوسع، تحقق من أقرب مركز في القائمة الرسمية'
+    : 'مركز جامعة التكوين المتواصل (تعليم عن بعد وحضوري)',
+}));
 export const universityNames = () => UNIVERSITIES_DZ.map((u) => u.name);
 export const findUniversity = (name) => UNIVERSITIES_DZ.find((u) => u.name === name);

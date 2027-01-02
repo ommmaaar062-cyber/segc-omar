@@ -813,7 +813,7 @@ export function AboutPage({ modules, go, setNotice }) {
         </p>
       </div>
       <p className="muted" style={{ textAlign: 'center', marginTop: 16 }}>
-        SEGC v3.4.0 — تم تطويره من عمر قويدري
+        SEGC v3.5.0 — تم تطويره من عمر قويدري
       </p>
     </>
   );
